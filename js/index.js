@@ -1,0 +1,622 @@
+/* =========================================================
+   TAGBH — Map page (index.html)
+   Leaflet map, markers, filters, search, details panel
+   ========================================================= */
+(function () {
+  'use strict';
+
+  if (!window.L || !L.markerClusterGroup) {
+    document.body.insertAdjacentHTML('beforeend',
+      '<p class="map-error">The map couldn’t load. Check your internet connection and refresh the page.</p>');
+    return;
+  }
+
+  /* ---------- Setup ---------- */
+  const DATA = window.TAGBH_DATA;
+  const HOUSES = DATA.houses;
+  const UNIS = DATA.universities;
+  const icon = window.TAGBH.icon;
+  const $ = (sel) => document.querySelector(sel);
+
+  const RADIUS_M = 500; // about a 6-minute walk
+  const CITY_BOUNDS = L.latLngBounds([9.58, 123.78], [9.72, 123.95]);
+  const mqMobile = window.matchMedia('(max-width: 640px)');
+  const mqReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const canHover = window.matchMedia('(hover: hover)').matches;
+
+  const BUDGETS = [
+    { label: 'Any budget', short: null, min: null, max: null },
+    { label: 'Under ₱2,000', short: 'Under ₱2k', min: 0, max: 2000 },
+    { label: '₱2,000 – ₱3,000', short: '₱2k–3k', min: 2000, max: 3000 },
+    { label: '₱3,000 – ₱4,000', short: '₱3k–4k', min: 3000, max: 4000 },
+    { label: '₱4,000 and up', short: '₱4k+', min: 4000, max: Infinity }
+  ];
+
+  const state = { university: null, budget: BUDGETS[0], activeId: null, me: null };
+
+  /* ---------- Helpers ---------- */
+  const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC[c]);
+  const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const peso = (n) => '₱' + Number(n).toLocaleString('en-PH');
+  const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+  const statusOf = (h) => (h.rooms == null ? 'unknown' : h.rooms > 0 ? 'available' : 'full');
+  const llOf = (h) => L.latLng(h.lat, h.lng);
+  const byId = new Map(HOUSES.map((h) => [h.id, h]));
+
+  function fmtDist(m) {
+    const d = m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1) + ' km';
+    return d + ' · about ' + Math.max(1, Math.round(m / 80)) + ' min walk';
+  }
+
+  function fmtDate(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? esc(iso) : d.toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.remove('is-show');
+    void t.offsetWidth; // restart the transition
+    t.classList.add('is-show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('is-show'), 3000);
+  }
+
+  /* ---------- Map ---------- */
+  const mapEl = $('#map');
+  const map = L.map(mapEl, {
+    zoomControl: false,
+    minZoom: 13,
+    maxZoom: 19,
+    maxBounds: CITY_BOUNDS,
+    maxBoundsViscosity: 0.9,
+    zoomSnap: 0.25,
+    wheelPxPerZoomLevel: 90
+  });
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    subdomains: 'abcd',
+    maxZoom: 20,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
+  }).addTo(map);
+  map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+
+  const cluster = L.markerClusterGroup({
+    showCoverageOnHover: false,
+    maxClusterRadius: 48,
+    disableClusteringAtZoom: 18,
+    animate: !mqReduce.matches,
+    iconCreateFunction(c) {
+      const n = c.getChildCount();
+      const size = n < 10 ? 38 : n < 30 ? 46 : 54;
+      return L.divIcon({ html: '<div class="cluster__inner">' + n + '</div>', className: 'cluster', iconSize: [size, size] });
+    }
+  });
+  map.addLayer(cluster);
+
+  const uniLayer = L.layerGroup().addTo(map);
+  let meMarker = null;
+
+  /* ---------- Markers ---------- */
+  const markers = new Map();
+
+  HOUSES.forEach((h) => {
+    const html =
+      '<div class="pin" data-status="' + statusOf(h) + '" style="--d:' + Math.round(Math.random() * 600) + 'ms">' +
+        '<span class="pin__body">' + icon('house', 'pin__icon') + '</span>' +
+        '<span class="pin__dot"></span>' +
+      '</div>';
+
+    const m = L.marker(llOf(h), {
+      icon: L.divIcon({ className: 'pin-wrap', html: html, iconSize: [34, 40], iconAnchor: [17, 39], tooltipAnchor: [0, -36] }),
+      riseOnHover: true,
+      keyboard: true
+    });
+
+    if (canHover) m.bindTooltip(esc(h.name), { direction: 'top', className: 'pin-tip', opacity: 1 });
+
+    m.on('click', () => selectHouse(h.id));
+    m.on('add', () => {
+      const el = m.getElement();
+      if (!el) return;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', h.name);
+      const pin = el.querySelector('.pin');
+      if (pin) pin.classList.toggle('is-active', state.activeId === h.id);
+    });
+
+    markers.set(h.id, m);
+  });
+
+  function setPinActive(id, on) {
+    const m = markers.get(id);
+    if (!m) return;
+    m.setZIndexOffset(on ? 1000 : 0);
+    const el = m.getElement();
+    const pin = el && el.querySelector('.pin');
+    if (pin) pin.classList.toggle('is-active', on);
+  }
+
+  function markActive(id) {
+    if (state.activeId && state.activeId !== id) setPinActive(state.activeId, false);
+    state.activeId = id;
+    mapEl.classList.toggle('has-selection', !!id);
+    if (id) setPinActive(id, true);
+  }
+
+  /* ---------- Filters ---------- */
+  function passes(h) {
+    if (state.university && llOf(h).distanceTo([state.university.lat, state.university.lng]) > RADIUS_M) return false;
+    const b = state.budget;
+    if (b.min != null) {
+      if (h.price == null || h.price < b.min || h.price >= b.max) return false;
+    }
+    return true;
+  }
+
+  function applyFilters() {
+    const visible = HOUSES.filter(passes);
+    cluster.clearLayers();
+    cluster.addLayers(visible.map((h) => markers.get(h.id)));
+    animateCount(visible.length);
+    if (state.activeId && !visible.some((h) => h.id === state.activeId)) closeDetails();
+    return visible;
+  }
+
+  let countVal = 0, countRaf = 0;
+  function animateCount(to) {
+    const el = $('#countNum');
+    const chip = $('#countChip');
+    const from = countVal;
+    countVal = to;
+    $('#countText').textContent = to === 1 ? 'boarding house' : 'boarding houses';
+    chip.classList.remove('bump');
+    void chip.offsetWidth;
+    chip.classList.add('bump');
+    cancelAnimationFrame(countRaf);
+    if (mqReduce.matches || from === to) { el.textContent = to; return; }
+    const start = performance.now(), dur = 650;
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / dur);
+      el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - t, 3)));
+      if (t < 1) countRaf = requestAnimationFrame(step);
+    };
+    countRaf = requestAnimationFrame(step);
+  }
+
+  function fitPadding() {
+    const left = !mqMobile.matches && isDetailsOpen() ? $('#details').offsetWidth + 24 : 24;
+    return { paddingTopLeft: [left, 90], paddingBottomRight: [24, 70] };
+  }
+
+  function setUniversity(u) {
+    state.university = u;
+    uniLayer.clearLayers();
+
+    if (u) {
+      const ll = L.latLng(u.lat, u.lng);
+      L.circle(ll, {
+        radius: RADIUS_M, className: 'radius-ring', interactive: false,
+        color: '#0a0a0a', weight: 1.5, opacity: 0.7, dashArray: '6 8',
+        fillColor: '#0a0a0a', fillOpacity: 0.04
+      }).addTo(uniLayer);
+      L.marker(ll, {
+        icon: L.divIcon({ className: 'campus-wrap', html: '<div class="campus">' + icon('cap') + '</div>', iconSize: [40, 40], iconAnchor: [20, 20] }),
+        keyboard: false, interactive: false, zIndexOffset: 900
+      }).bindTooltip(esc(u.short), { permanent: true, direction: 'bottom', className: 'campus-tip', offset: [0, 22] }).addTo(uniLayer);
+    }
+
+    const visible = applyFilters();
+
+    if (u) {
+      map.flyToBounds(L.latLng(u.lat, u.lng).toBounds(RADIUS_M * 2), Object.assign({ duration: mqReduce.matches ? 0 : 0.9 }, fitPadding()));
+      toast(plural(visible.length, 'boarding house') + ' within ' + RADIUS_M + ' m of ' + u.short);
+    } else {
+      toast('Showing all ' + plural(visible.length, 'boarding house'));
+    }
+    refreshDetails();
+  }
+
+  function setBudget(b) {
+    state.budget = b;
+    const visible = applyFilters();
+    if (b.min == null) toast('Showing all budgets');
+    else if (!visible.length) toast('No rent prices listed in this range yet');
+    else toast(plural(visible.length, 'boarding house') + ' in ' + b.label);
+  }
+
+  /* ---------- Dropdowns ---------- */
+  const dropdowns = [];
+
+  function createDropdown(root, items, onChange) {
+    const toggle = root.querySelector('.dd__toggle');
+    const menu = root.querySelector('.dd__menu');
+    const label = root.querySelector('.chip__label');
+    let focusIdx = -1, selected = 0;
+
+    menu.innerHTML = items.map((it, i) =>
+      '<li class="dd__option" role="option" id="' + root.id + '-opt-' + i + '" aria-selected="' + (i === 0) + '">' +
+        '<span><span class="dd__name">' + esc(it.label) + '</span>' +
+        (it.sub ? '<span class="dd__sub">' + esc(it.sub) + '</span>' : '') + '</span>' +
+        icon('check') +
+      '</li>').join('');
+    const opts = Array.prototype.slice.call(menu.children);
+
+    function highlight() {
+      opts.forEach((o, i) => o.classList.toggle('is-focus', i === focusIdx));
+      if (opts[focusIdx]) toggle.setAttribute('aria-activedescendant', opts[focusIdx].id);
+    }
+    function open() {
+      closeDropdowns(api);
+      closeSearch();
+      root.classList.add('is-open');
+      toggle.setAttribute('aria-expanded', 'true');
+      focusIdx = selected;
+      highlight();
+    }
+    function close() {
+      root.classList.remove('is-open');
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.removeAttribute('aria-activedescendant');
+    }
+    function set(i, silent) {
+      selected = i;
+      opts.forEach((o, j) => o.setAttribute('aria-selected', String(i === j)));
+      label.textContent = items[i].short || label.dataset.default;
+      toggle.classList.toggle('is-set', i !== 0);
+      if (!silent) onChange(items[i].value);
+    }
+
+    toggle.addEventListener('click', () => (root.classList.contains('is-open') ? close() : open()));
+    toggle.addEventListener('keydown', (e) => {
+      const isOpen = root.classList.contains('is-open');
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!isOpen) { open(); return; }
+        focusIdx = (focusIdx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        highlight();
+      } else if ((e.key === 'Enter' || e.key === ' ') && isOpen && focusIdx > -1) {
+        e.preventDefault();
+        close();
+        set(focusIdx);
+      } else if (e.key === 'Escape' && isOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+    });
+    opts.forEach((o, i) => {
+      o.addEventListener('click', () => { close(); toggle.focus({ preventScroll: true }); set(i); });
+      o.addEventListener('mousemove', () => { if (focusIdx !== i) { focusIdx = i; highlight(); } });
+    });
+
+    const api = { root: root, close: close, set: set, isOpen: () => root.classList.contains('is-open') };
+    dropdowns.push(api);
+    return api;
+  }
+
+  function closeDropdowns(except) {
+    dropdowns.forEach((d) => { if (d !== except) d.close(); });
+  }
+
+  const ddUni = createDropdown($('#ddUniversity'),
+    [{ label: 'All universities', value: null }].concat(UNIS.map((u) => ({ label: u.name, sub: u.area, short: u.short, value: u }))),
+    setUniversity);
+
+  const ddBudget = createDropdown($('#ddBudget'),
+    BUDGETS.map((b) => ({ label: b.label, short: b.short, value: b })),
+    setBudget);
+
+  function resetFilters() {
+    ddUni.set(0, true);
+    ddBudget.set(0, true);
+    state.university = null;
+    state.budget = BUDGETS[0];
+    uniLayer.clearLayers();
+    applyFilters();
+  }
+
+  /* ---------- Search ---------- */
+  const searchPanel = $('#searchPanel');
+  const searchToggle = $('#searchToggle');
+  const input = $('#searchInput');
+  const results = $('#searchResults');
+  let resultIdx = -1;
+
+  HOUSES.forEach((h) => { h._q = norm(h.name + ' ' + h.address + ' ' + h.barangay); });
+
+  function markMatches(text, terms) {
+    const n = norm(text);
+    if (n.length !== text.length) return esc(text);
+    const on = new Array(text.length).fill(false);
+    terms.forEach((t) => {
+      let i = n.indexOf(t);
+      while (t && i > -1) {
+        for (let k = i; k < i + t.length; k++) on[k] = true;
+        i = n.indexOf(t, i + t.length);
+      }
+    });
+    let out = '', open = false;
+    for (let i = 0; i < text.length; i++) {
+      if (on[i] && !open) { out += '<mark>'; open = true; }
+      if (!on[i] && open) { out += '</mark>'; open = false; }
+      out += esc(text[i]);
+    }
+    return out + (open ? '</mark>' : '');
+  }
+
+  function renderResults() {
+    const raw = input.value.trim();
+    const q = norm(raw);
+    resultIdx = -1;
+    input.removeAttribute('aria-activedescendant');
+    if (!q) { results.innerHTML = ''; input.setAttribute('aria-expanded', 'false'); return; }
+
+    const terms = q.split(/\s+/).filter(Boolean);
+    const hits = HOUSES
+      .filter((h) => terms.every((t) => h._q.indexOf(t) > -1))
+      .sort((a, b) => (norm(a.name).startsWith(q) ? 0 : 1) - (norm(b.name).startsWith(q) ? 0 : 1) || a.name.localeCompare(b.name))
+      .slice(0, 8);
+
+    input.setAttribute('aria-expanded', 'true');
+    results.innerHTML = hits.length
+      ? hits.map((h, i) =>
+          '<li class="result" role="option" id="res-' + h.id + '" data-id="' + h.id + '" style="--i:' + i + '">' +
+            '<span class="result__icon">' + icon('house') + '</span>' +
+            '<span class="result__text">' +
+              '<span class="result__name">' + markMatches(h.name, terms) + '</span>' +
+              '<span class="result__addr">' + esc(h.address) + ', ' + esc(h.barangay) + '</span>' +
+            '</span>' +
+          '</li>').join('')
+      : '<li class="result result--empty">No boarding houses match “' + esc(raw) + '”</li>';
+  }
+
+  function moveResult(dir) {
+    const items = Array.prototype.slice.call(results.querySelectorAll('.result[data-id]'));
+    if (!items.length) return;
+    resultIdx = (resultIdx + dir + items.length) % items.length;
+    items.forEach((el, i) => el.classList.toggle('is-focus', i === resultIdx));
+    const cur = items[resultIdx];
+    input.setAttribute('aria-activedescendant', cur.id);
+    cur.scrollIntoView({ block: 'nearest' });
+  }
+
+  function isSearchOpen() { return searchPanel.classList.contains('is-open'); }
+
+  function openSearch() {
+    closeDropdowns();
+    clearTimeout(toastTimer);
+    $('#toast').classList.remove('is-show');
+    searchPanel.classList.add('is-open');
+    searchPanel.setAttribute('aria-hidden', 'false');
+    searchToggle.setAttribute('aria-expanded', 'true');
+    searchToggle.classList.add('is-set');
+    setTimeout(() => input.focus({ preventScroll: true }), 60);
+  }
+
+  function closeSearch() {
+    if (!isSearchOpen()) return;
+    searchPanel.classList.remove('is-open');
+    searchPanel.setAttribute('aria-hidden', 'true');
+    searchToggle.setAttribute('aria-expanded', 'false');
+    searchToggle.classList.remove('is-set');
+    input.blur();
+  }
+
+  function chooseResult(id) {
+    closeSearch();
+    input.value = '';
+    renderResults();
+    selectHouse(id);
+  }
+
+  searchToggle.addEventListener('click', () => (isSearchOpen() ? closeSearch() : openSearch()));
+  input.addEventListener('input', renderResults);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); moveResult(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveResult(-1); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      const items = results.querySelectorAll('.result[data-id]');
+      const pick = items[resultIdx > -1 ? resultIdx : 0];
+      if (pick) chooseResult(pick.dataset.id);
+    }
+  });
+  results.addEventListener('click', (e) => {
+    const li = e.target.closest('.result[data-id]');
+    if (li) chooseResult(li.dataset.id);
+  });
+
+  /* ---------- Details panel ---------- */
+  const details = $('#details');
+  const detailsBody = $('#detailsBody');
+
+  function isDetailsOpen() { return details.classList.contains('is-open'); }
+
+  function renderDetails(h) {
+    const status = statusOf(h);
+    const statusText = status === 'available' ? plural(h.rooms, 'room') + ' available'
+      : status === 'full' ? 'Fully occupied' : 'Availability not updated yet';
+    const notListed = '<span class="na">Not listed yet</span>';
+
+    let ref = null;
+    if (state.university) ref = { ll: L.latLng(state.university.lat, state.university.lng), name: state.university.short };
+    else if (state.me) ref = { ll: state.me, name: 'you' };
+
+    const messenger = h.messenger && /^https:\/\//.test(h.messenger)
+      ? '<a href="' + esc(h.messenger) + '" target="_blank" rel="noopener">Message on Messenger</a>' : notListed;
+
+    const facts = [
+      ['pin', 'Address', esc(h.address) + '<br><span class="d-fact__muted">' + esc(h.barangay) + ', Tagbilaran City</span>'],
+      ['phone', 'Contact number', h.phone ? '<a href="tel:' + esc(h.phone.replace(/[^\d+]/g, '')) + '">' + esc(h.phone) + '</a>' : notListed],
+      ['message', 'Messenger', messenger],
+      ['key', 'Monthly rent', h.price != null ? peso(h.price) + ' <span class="d-fact__muted">/ month</span>' : notListed],
+      ['users', 'Who can stay', h.gender ? esc(h.gender) : notListed]
+    ];
+    if (ref) facts.push(['route', 'Distance from ' + esc(ref.name), fmtDist(llOf(h).distanceTo(ref.ll))]);
+
+    const dest = h.approx
+      ? encodeURIComponent(h.address + ', ' + h.barangay + ', Tagbilaran City, Bohol')
+      : h.lat + ',' + h.lng;
+    const directions = 'https://www.google.com/maps/dir/?api=1&destination=' + dest;
+
+    const note = h.approx === 'area'
+      ? 'This street isn’t mapped yet, so the pin shows the general area in ' + esc(h.barangay) + '.'
+      : 'Pin is placed along the street, not on the exact building.';
+
+    let i = 0;
+    const a = () => ' d-anim" style="--i:' + (i++);
+
+    return '' +
+      '<p class="d-eyebrow' + a() + '">' + esc(h.barangay) + ' · Tagbilaran City</p>' +
+      '<h2 class="d-title' + a() + '" id="detailsName">' + esc(h.name) + '</h2>' +
+      '<span class="d-status' + a() + '" data-status="' + status + '"><i></i>' + statusText + '</span>' +
+      '<ul class="d-facts">' +
+        facts.map((f) =>
+          '<li class="d-fact' + a() + '">' +
+            '<span class="d-fact__icon">' + icon(f[0]) + '</span>' +
+            '<div><span class="d-fact__label">' + f[1] + '</span><span class="d-fact__value">' + f[2] + '</span></div>' +
+          '</li>').join('') +
+      '</ul>' +
+      '<div class="d-rooms' + a() + '"><span class="d-rooms__label">Available rooms</span><span class="d-rooms__num">' + (h.rooms != null ? h.rooms : '—') + '</span></div>' +
+      '<p class="d-updated' + a() + '">Last updated · ' + (h.updated ? fmtDate(h.updated) : 'Not yet updated') + '</p>' +
+      '<div class="d-actions' + a() + '">' +
+        '<a class="btn btn--light btn--block" href="' + directions + '" target="_blank" rel="noopener">' + icon('nav') + 'Get directions</a>' +
+      '</div>' +
+      (h.approx ? '<p class="d-note' + a() + '">' + icon('info') + '<span>' + note + '</span></p>' : '');
+  }
+
+  function openDetails(h) {
+    detailsBody.innerHTML = renderDetails(h);
+    detailsBody.scrollTop = 0;
+    details.classList.add('is-open');
+    details.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('details-open');
+  }
+
+  function refreshDetails() {
+    if (isDetailsOpen() && state.activeId) detailsBody.innerHTML = renderDetails(byId.get(state.activeId));
+  }
+
+  function closeDetails() {
+    if (!isDetailsOpen()) return;
+    details.classList.remove('is-open');
+    details.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('details-open');
+    markActive(null);
+  }
+
+  $('#detailsClose').addEventListener('click', closeDetails);
+
+  // Swipe the bottom sheet down to close (phones)
+  (function sheetDrag() {
+    const grip = $('#detailsGrip');
+    let startY = 0, dy = 0, dragging = false;
+    grip.addEventListener('pointerdown', (e) => {
+      if (!mqMobile.matches) return;
+      dragging = true; startY = e.clientY; dy = 0;
+      details.classList.add('is-dragging');
+      grip.setPointerCapture(e.pointerId);
+    });
+    grip.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      dy = Math.max(0, e.clientY - startY);
+      details.style.transform = 'translateY(' + dy + 'px)';
+    });
+    const end = () => {
+      if (!dragging) return;
+      dragging = false;
+      details.classList.remove('is-dragging');
+      details.style.transform = '';
+      if (dy > 90) closeDetails();
+    };
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+  })();
+
+  /* ---------- Selecting a boarding house ---------- */
+  function flyToOffset(latlng, zoom) {
+    // Keep the pin centred in the part of the map the panel doesn't cover
+    let dx = 0, dy = 0;
+    if (mqMobile.matches) dy = Math.min(details.offsetHeight, window.innerHeight * 0.82) / 2;
+    else dx = -details.offsetWidth / 2;
+    const target = map.unproject(map.project(latlng, zoom).add([dx, dy]), zoom);
+    map.flyTo(target, zoom, { duration: mqReduce.matches ? 0 : 0.8, easeLinearity: 0.2 });
+  }
+
+  function selectHouse(id) {
+    const h = byId.get(id);
+    if (!h) return;
+    closeDropdowns();
+    if (!passes(h)) { resetFilters(); toast('Filters cleared to show this boarding house'); }
+
+    const m = markers.get(id);
+    markActive(id);
+    openDetails(h);
+    cluster.zoomToShowLayer(m, () => {
+      markActive(id);
+      flyToOffset(m.getLatLng(), Math.max(map.getZoom(), 17));
+    });
+  }
+
+  /* ---------- Map controls ---------- */
+  $('#zoomIn').addEventListener('click', () => map.zoomIn());
+  $('#zoomOut').addEventListener('click', () => map.zoomOut());
+
+  const locateBtn = $('#locateBtn');
+  locateBtn.addEventListener('click', () => {
+    if (!('geolocation' in navigator)) { toast('Your browser can’t share your location'); return; }
+    locateBtn.classList.add('is-loading');
+    navigator.geolocation.getCurrentPosition((pos) => {
+      locateBtn.classList.remove('is-loading');
+      const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+      if (!CITY_BOUNDS.contains(ll)) { toast('You’re outside Tagbilaran City'); return; }
+      state.me = ll;
+      if (!meMarker) {
+        meMarker = L.marker(ll, {
+          icon: L.divIcon({ className: 'me-wrap', html: '<div class="me"><span class="me__pulse"></span><span class="me__dot"></span></div>', iconSize: [18, 18], iconAnchor: [9, 9] }),
+          keyboard: false, interactive: false, zIndexOffset: 800
+        }).bindTooltip('You', { permanent: true, direction: 'top', className: 'me-tip', offset: [0, -14] }).addTo(map);
+      } else {
+        meMarker.setLatLng(ll);
+      }
+      locateBtn.classList.add('is-active');
+      map.flyTo(ll, Math.max(map.getZoom(), 16), { duration: mqReduce.matches ? 0 : 0.8 });
+      refreshDetails();
+    }, (err) => {
+      locateBtn.classList.remove('is-loading');
+      toast(err.code === 1 ? 'Location permission was denied' : 'Couldn’t get your location. Try again.');
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  });
+
+  /* ---------- Global interactions ---------- */
+  map.on('click', () => { closeDropdowns(); closeSearch(); closeDetails(); });
+
+  document.addEventListener('click', (e) => {
+    dropdowns.forEach((d) => { if (d.isOpen() && !d.root.contains(e.target)) d.close(); });
+    if (isSearchOpen() && !searchPanel.contains(e.target) && !searchToggle.contains(e.target)) closeSearch();
+  });
+
+  document.addEventListener('tagbh:menuopen', () => { closeDropdowns(); closeSearch(); });
+
+  document.addEventListener('keydown', (e) => {
+    if (window.TAGBH.isMenuOpen()) return;
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (e.key === '/' && !typing) { e.preventDefault(); openSearch(); return; }
+    if (e.key !== 'Escape') return;
+    const openDd = dropdowns.find((d) => d.isOpen());
+    if (openDd) { openDd.close(); return; }
+    if (isSearchOpen()) { closeSearch(); searchToggle.focus({ preventScroll: true }); return; }
+    if (isDetailsOpen()) closeDetails();
+  });
+
+  /* ---------- Start ---------- */
+  applyFilters();
+  map.fitBounds(L.latLngBounds(HOUSES.map((h) => [h.lat, h.lng])), {
+    paddingTopLeft: [24, 90], paddingBottomRight: [24, 70], maxZoom: 17
+  });
+  setTimeout(() => mapEl.classList.add('is-ready'), 1600);
+})();
