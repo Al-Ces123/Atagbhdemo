@@ -1,7 +1,3 @@
-/* =========================================================
-   TAGBH — Map page (index.html)
-   ========================================================= */
-
 html, body.page-map { height: 100%; overflow: hidden; }
 
 .map {
@@ -304,18 +300,20 @@ html, body.page-map { height: 100%; overflow: hidden; }
 
 /* ---------- "You" marker ---------- */
 .me-wrap { background: none; border: 0; }
-.me { position: relative; width: 18px; height: 18px; }
-.me__dot {
-  position: absolute; inset: 0; border-radius: 50%;
-  background: var(--black); border: 3px solid var(--white);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+.me-pin { display: block; width: 30px; height: 42px; overflow: visible; }
+.me-pin__body {
+  fill: #ef1c1c;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .3));
+  transform-origin: 15px 38px;
+  animation: me-drop .6s cubic-bezier(.34, 1.56, .64, 1) backwards;
 }
-.me__pulse {
-  position: absolute; inset: -14px; border-radius: 50%;
-  background: rgba(10, 10, 10, .2);
-  animation: me-pulse 2s ease-out infinite;
+.me-pin__ring { fill: none; stroke: #ef1c1c; stroke-width: 1.6; transform-box: fill-box; transform-origin: center; }
+.me-pin__ring--pulse { animation: me-ring 2.2s ease-out infinite; }
+@keyframes me-drop { from { opacity: 0; transform: translateY(-16px) scale(.7); } }
+@keyframes me-ring { 0% { transform: scale(.7); opacity: .9; } 100% { transform: scale(2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .me-pin__body, .me-pin__ring--pulse { animation: none; }
 }
-@keyframes me-pulse { 0% { transform: scale(.35); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
 
 /* ---------- Details panel ---------- */
 .details {
@@ -500,9 +498,6 @@ html, body.page-map { height: 100%; overflow: hidden; }
   background: var(--black); color: var(--white); font-size: 14px;
 }
 
-/* =========================================================
-   Phones
-   ========================================================= */
 @media (max-width: 640px) {
   .topbar { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: calc(12px + env(safe-area-inset-top)) 12px 12px; }
   .brand-chip { display: none; }

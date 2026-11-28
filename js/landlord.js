@@ -3,6 +3,7 @@ import {
   getAuth, onAuthStateChanged, sendEmailVerification, signOut
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { createHouseForm, DEFAULT_CENTER } from './house-form.js';
+import { getRole } from './roles.js';
 
 window.TAGBH_LANDLORD_READY = true;
 
@@ -22,7 +23,7 @@ const statusOf = (h) => h.status || 'approved';
 const newestFirst = (a, b) => (T.toDate(b.createdAt) || 0) - (T.toDate(a.createdAt) || 0);
 
 const state = {
-  user: null, profile: null, houses: [], reviews: new Map(),
+  user: null, profile: null, verification: null, houses: [], reviews: new Map(),
   editing: null, isNew: false, reviewsFor: null, editingReplies: new Set()
 };
 const saveTimers = new Map();
@@ -32,6 +33,9 @@ const form = $('#editor');
 const hf = createHouseForm(form);
 const editorDrawer = $('#editorDrawer');
 const reviewsDrawer = $('#reviewsDrawer');
+const verifyDrawer = $('#verifyDrawer');
+const DRAWERS = [editorDrawer, reviewsDrawer, verifyDrawer];
+const isVerified = () => !!(state.verification && state.verification.status === 'verified');
 
 let toastTimer;
 function toast(msg) {
@@ -76,12 +80,7 @@ function fsMessage(err) {
 }
 
 /* ---------- Who is logged in ---------- */
-// Landlords only. Logged-out visitors go to Log in; student accounts see a message.
-async function getRole(user) {
-  const has = (col) => fs.getDoc(fs.doc(db, col, user.uid)).then((snap) => snap.exists());
-  const [landlord, student] = await Promise.all([has('landlords'), has('users')]);
-  return landlord ? 'landlord' : student ? 'student' : null;
-}
+// Landlords only. Logged-out visitors go to Log in; other accounts see a message.
 
 function initAuth() {
   auth = getAuth(app);
@@ -91,8 +90,7 @@ function initAuth() {
     state.user = user;
     if (!user) {
       $('#userBox').hidden = true;
-      closeDrawer(editorDrawer, true);
-      closeDrawer(reviewsDrawer, true);
+      DRAWERS.forEach((d) => closeDrawer(d, true));
       location.replace(wasSignedIn ? 'index.html' : 'login.html?role=landlord');
       return;
     }
@@ -100,10 +98,16 @@ function initAuth() {
     $('#userEmail').textContent = user.email || '';
     $('#userBox').hidden = false;
 
-    let role = 'landlord';
-    try { role = await getRole(user); } catch (err) { /* the dashboard shows the error */ }
-    if (role === 'student') { show('studentView'); return; }
-    if (role !== 'landlord') { location.replace('login.html?role=landlord'); return; }
+    let role;
+    try {
+      role = await getRole(user);
+    } catch (err) {
+      $('#loadingBox').innerHTML = '<p class="muted">Couldn’t check your account. Check your internet connection, then reload this page.</p>';
+      show('loadingView');
+      return;
+    }
+    if (!role) { location.replace('login.html?role=landlord'); return; }
+    if (role !== 'landlord') { show('studentView'); return; }
 
     if (!user.emailVerified) {
       $('#verifyEmail').textContent = user.email || '';
@@ -170,12 +174,8 @@ async function loadDashboard() {
   $('#stats').innerHTML = '';
   $('#listings').innerHTML = '<div class="empty"><span class="spinner"></span></div>';
 
-  try {
-    const p = await fs.getDoc(fs.doc(db, 'landlords', user.uid));
-    state.profile = p.exists() ? p.data() : null;
-  } catch (err) {
-    state.profile = null;
-  }
+  const read = (col) => fs.getDoc(fs.doc(db, col, user.uid)).then((snap) => (snap.exists() ? snap.data() : null)).catch(() => null);
+  [state.profile, state.verification] = await Promise.all([read('landlords'), read('verifications')]);
   const name = (state.profile && state.profile.name) || user.displayName || '';
   $('#dashHello').textContent = name ? 'Hi, ' + name.split(' ')[0] : 'Welcome';
 
@@ -197,6 +197,7 @@ async function loadDashboard() {
 }
 
 function render() {
+  renderVerify();
   renderStats();
   renderListings();
 }
@@ -217,11 +218,12 @@ function renderStats() {
 
 function card(h, i) {
   const st = statusOf(h);
+  const label = st === 'pending' && !isVerified() ? 'Waiting for verification' : STATUS[st];
   const rv = state.reviews.get(h.id) || [];
   const s = T.summarize(rv);
   return '<article class="lcard" data-id="' + esc(h.id) + '" style="--i:' + i + '">' +
     '<div class="lcard__top"><h2 class="lcard__name">' + esc(h.name) + '</h2>' +
-      '<span class="badge badge--' + st + '">' + STATUS[st] + '</span></div>' +
+      '<span class="badge badge--' + st + '">' + label + '</span></div>' +
     '<p class="lcard__addr">' + esc(h.address) + ' · ' + esc(h.barangay) + '</p>' +
     '<div class="lcard__stats">' +
       '<span class="lcard__stat">' + icon('eye') + plural(Number(h.views) || 0, 'view') + '</span>' +
@@ -328,12 +330,12 @@ async function closeDrawer(drawer, force) {
   if (drawer === editorDrawer) hf.markClean();
   drawer.classList.remove('is-open');
   drawer.setAttribute('aria-hidden', 'true');
-  if (!isOpen(editorDrawer) && !isOpen(reviewsDrawer)) document.body.classList.remove('drawer-open');
+  if (!DRAWERS.some(isOpen)) document.body.classList.remove('drawer-open');
   if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus({ preventScroll: true });
   return true;
 }
 
-[editorDrawer, reviewsDrawer].forEach((drawer) => {
+DRAWERS.forEach((drawer) => {
   drawer.addEventListener('click', (e) => {
     if (e.target.closest('[data-drawer-close]')) closeDrawer(drawer);
   });
@@ -351,9 +353,9 @@ function openEditor(h) {
 
   $('#editorMode').textContent = state.isNew ? 'New boarding house' : 'Edit boarding house';
   $('#editorTitle').textContent = state.isNew ? 'Add your boarding house' : h.name;
-  $('#newNotice').hidden = !state.isNew;
+  $('#newNotice').hidden = !state.isNew || isVerified();
   $('#deleteBtn').hidden = state.isNew;
-  $('#saveBtn').textContent = state.isNew ? 'Submit for approval' : 'Save changes';
+  $('#saveBtn').textContent = state.isNew ? 'Add boarding house' : 'Save changes';
   $('#editorUpdated').textContent = state.isNew ? '' : (h.updated ? 'Last updated ' + h.updated : 'Not updated yet');
 
   openDrawer(editorDrawer);
@@ -384,14 +386,14 @@ form.addEventListener('submit', async (e) => {
       const ref = fs.doc(fs.collection(db, HOUSES));
       Object.assign(data, {
         ownerEmail: String(state.user.email || '').toLowerCase(),
-        status: 'pending',
+        status: isVerified() ? 'approved' : 'pending',
         views: 0,
         createdAt: fs.serverTimestamp()
       });
       await fs.setDoc(ref, data);
       state.houses.push(Object.assign({}, data, { id: ref.id, createdAt: new Date() }));
       state.reviews.set(ref.id, []);
-      toast('Sent for approval. It shows on the map once the admin approves it.');
+      toast(isVerified() ? 'Added. It’s on the map now.' : 'Saved. It shows on the map once your account is verified.');
     } else {
       await fs.updateDoc(fs.doc(db, HOUSES, state.editing.id), data);
       Object.assign(state.editing, data);
@@ -548,10 +550,225 @@ $('#reviewsBody').addEventListener('submit', (e) => {
   saveReply(r, text, f.querySelector('[type="submit"]'));
 });
 
+/* ---------- Account verification ---------- */
+const MAX_FILES = 4;
+const MAX_DATA = 900000; // characters, so each file stays under Firestore's 1 MB limit
+const DOC_TYPES = {
+  permit: 'Business or Mayor’s permit',
+  registration: 'DTI or SEC registration',
+  bill: 'Water or electricity bill',
+  other: 'Other proof'
+};
+const VERIFY_COPY = {
+  none: ['Verify your account', 'Your boarding houses show on the map once a TAGBH verifier confirms your business. You only do this once.', 'Verify my account', 'shield'],
+  pending: ['Waiting for verification', 'A verifier is checking what you sent. Your boarding houses go on the map once you’re verified.', 'Edit what you sent', 'clock'],
+  hold: ['More information needed', 'A verifier needs more from you before they can verify your account.', 'Update and send again', 'alert'],
+  rejected: ['Not verified', 'Your proof wasn’t accepted. You can send new documents.', 'Send again', 'alert']
+};
+const vf = { files: [], removed: [] };
+const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+
+function renderVerify() {
+  const v = state.verification;
+  const status = v ? v.status : 'none';
+  $('#dashBadge').hidden = status !== 'verified';
+  const card = $('#verifyCard');
+  const copy = VERIFY_COPY[status];
+  if (!copy) { card.hidden = true; return; }
+  const note = v && v.note && (status === 'hold' || status === 'rejected')
+    ? '<p class="verify-card__note"><b>Note from the verifier:</b> ' + esc(v.note) + '</p>' : '';
+  card.className = 'verify-card verify-card--' + status;
+  card.innerHTML =
+    '<span class="verify-card__icon">' + icon(copy[3]) + '</span>' +
+    '<div class="verify-card__body"><h2>' + copy[0] + '</h2><p>' + copy[1] + '</p>' + note + '</div>' +
+    '<button class="btn ' + (status === 'pending' ? 'btn--outline' : 'btn--dark') + '" type="button" data-act="verify">' + copy[2] + '</button>';
+  card.hidden = false;
+}
+
+$('#verifyCard').addEventListener('click', (e) => {
+  if (e.target.closest('[data-act="verify"]')) openVerify();
+});
+
+async function openVerify() {
+  const v = state.verification;
+  $('#verifyTitle').textContent = v ? 'Update your proof' : 'Verify your account';
+  $('#vfBizName').value = (v && v.businessName) || '';
+  $('#vfRegNo').value = (v && v.regNumber) || '';
+  $('#err-files').textContent = '';
+  vf.files = [];
+  vf.removed = [];
+  renderFiles(Boolean(v));
+  openDrawer(verifyDrawer);
+  if (!v) return;
+  try {
+    const snap = await fs.getDocs(fs.collection(db, 'verifications', state.user.uid, 'files'));
+    vf.files = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id, saved: true }));
+  } catch (err) {
+    toast(fsMessage(err));
+  }
+  renderFiles();
+}
+
+function renderFiles(loading) {
+  const box = $('#vfFiles');
+  $('#vfAdd').hidden = !!loading || vf.files.length >= MAX_FILES;
+  if (loading) { box.innerHTML = '<div class="vf-loading"><span class="spinner"></span></div>'; return; }
+  box.innerHTML = vf.files.map((f, i) => {
+    const thumb = f.mime === 'application/pdf' ? icon('file') + '<b>PDF</b>' : '<img src="' + esc(f.data) + '" alt="">';
+    const type = f.saved
+      ? '<span class="vf-file__type">' + esc(DOC_TYPES[f.type] || DOC_TYPES.other) + '</span>'
+      : '<select class="vf-select" data-type="' + i + '" aria-label="What is ' + esc(f.name) + '?">' +
+          Object.keys(DOC_TYPES).map((k) => '<option value="' + k + '"' + (k === f.type ? ' selected' : '') + '>' + DOC_TYPES[k] + '</option>').join('') +
+        '</select>';
+    return '<div class="vf-file" style="--i:' + i + '">' +
+      '<span class="vf-file__thumb">' + thumb + '</span>' +
+      '<div class="vf-file__info">' + type + '<span class="vf-file__meta">' + esc(f.name) + ' · ' + kb(f.size) + '</span></div>' +
+      '<button class="icon-btn vf-file__remove" type="button" data-remove="' + i + '" aria-label="Remove ' + esc(f.name) + '">' + icon('trash') + '</button>' +
+    '</div>';
+  }).join('');
+}
+
+function readAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+
+// Shrink a photo until it fits in one Firestore document
+async function shrinkImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = url;
+    });
+    let max = 1800, quality = 0.85, out = '';
+    for (let tries = 0; tries < 7; tries++) {
+      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      out = c.toDataURL('image/jpeg', quality);
+      if (out.length <= MAX_DATA) return out;
+      max = Math.round(max * 0.8);
+      quality = Math.max(0.6, quality - 0.05);
+    }
+    return null;
+  } catch (err) {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function guessType(name) {
+  if (/dti|sec|regist/i.test(name)) return 'registration';
+  if (/bill|boheco|bwud|water|electric|meralco/i.test(name)) return 'bill';
+  return 'permit';
+}
+
+async function readProof(file) {
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  let data;
+  if (isPdf) {
+    data = (await readAsDataURL(file)).replace(/^data:[^,]*,/, 'data:application/pdf;base64,');
+    if (data.length > MAX_DATA) throw new Error('“' + file.name + '” is too big. Send a photo or screenshot of it instead.');
+  } else if (/^image\//.test(file.type)) {
+    data = await shrinkImage(file);
+    if (!data) throw new Error('Couldn’t open “' + file.name + '”. Try a JPG or PNG photo.');
+  } else {
+    throw new Error('“' + file.name + '” isn’t a photo or PDF.');
+  }
+  return {
+    id: null, saved: false, type: guessType(file.name), name: file.name.slice(0, 80),
+    mime: isPdf ? 'application/pdf' : 'image/jpeg', data: data, size: Math.round(data.length * 0.75)
+  };
+}
+
+$('#vfInput').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = '';
+  $('#err-files').textContent = '';
+  $('#vfAdd').classList.add('is-busy');
+  for (const file of files) {
+    if (vf.files.length >= MAX_FILES) { $('#err-files').textContent = 'You can send up to ' + MAX_FILES + ' documents.'; break; }
+    try {
+      vf.files.push(await readProof(file));
+    } catch (err) {
+      $('#err-files').textContent = err.message;
+    }
+  }
+  $('#vfAdd').classList.remove('is-busy');
+  renderFiles();
+});
+
+$('#vfFiles').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-remove]');
+  if (!btn) return;
+  const i = Number(btn.dataset.remove);
+  const f = vf.files[i];
+  if (f.saved) vf.removed.push(f.id);
+  vf.files.splice(i, 1);
+  renderFiles();
+});
+
+$('#vfFiles').addEventListener('change', (e) => {
+  const sel = e.target.closest('[data-type]');
+  if (sel) vf.files[Number(sel.dataset.type)].type = sel.value;
+});
+
+$('#verifyForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!vf.files.length) { $('#err-files').textContent = 'Add at least one document.'; return; }
+  const btn = $('#vfSubmit');
+  const uid = state.user.uid;
+  setBusy(btn, true, 'Sending…');
+  try {
+    for (const id of vf.removed) await fs.deleteDoc(fs.doc(db, 'verifications', uid, 'files', id));
+    vf.removed = [];
+    for (const f of vf.files.filter((x) => !x.saved)) {
+      const ref = fs.doc(fs.collection(db, 'verifications', uid, 'files'));
+      await fs.setDoc(ref, { type: f.type, name: f.name, mime: f.mime, data: f.data, size: f.size, addedAt: fs.serverTimestamp() });
+      f.id = ref.id;
+      f.saved = true;
+    }
+    const p = state.profile || {};
+    const info = {
+      uid: uid,
+      email: String(state.user.email || '').toLowerCase(),
+      name: p.name || state.user.displayName || '',
+      phone: p.phone || '',
+      businessName: $('#vfBizName').value.trim(),
+      regNumber: $('#vfRegNo').value.trim(),
+      status: 'pending',
+      submittedAt: fs.serverTimestamp()
+    };
+    await fs.setDoc(fs.doc(db, 'verifications', uid), info, { merge: true });
+    state.verification = Object.assign({}, state.verification, info, { submittedAt: new Date() });
+    closeDrawer(verifyDrawer, true);
+    render();
+    toast('Sent. A verifier will check your documents soon.');
+  } catch (err) {
+    toast(fsMessage(err));
+  } finally {
+    setBusy(btn, false);
+  }
+});
+
 /* ---------- Keyboard + leaving ---------- */
 document.addEventListener('keydown', (e) => {
   if (T.isMenuOpen()) return;
   if (e.key === 'Escape') {
+    if (isOpen(verifyDrawer)) { closeDrawer(verifyDrawer); return; }
     if (isOpen(reviewsDrawer)) { closeDrawer(reviewsDrawer); return; }
     if (isOpen(editorDrawer)) closeDrawer(editorDrawer);
   }

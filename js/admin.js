@@ -1,9 +1,9 @@
-
 import { app, db, fs, isConfigured, HOUSES } from './firebase.js';
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { createHouseForm, DEFAULT_CENTER } from './house-form.js';
+import { isAdmin } from './roles.js';
 
 window.TAGBH_ADMIN_READY = true;
 
@@ -36,7 +36,7 @@ function toast(msg) {
 }
 
 function show(viewId) {
-  ['loadingView', 'setupView', 'loginView', 'appView'].forEach((id) => { $('#' + id).hidden = id !== viewId; });
+  ['loadingView', 'setupView', 'loginView', 'deniedView', 'appView'].forEach((id) => { $('#' + id).hidden = id !== viewId; });
 }
 
 function setBusy(btn, busy, text) {
@@ -83,7 +83,7 @@ async function confirmDiscard() {
 function initAuth() {
   auth = getAuth(app);
 
-  onAuthStateChanged(auth, (user) => {
+  onAuthStateChanged(auth, async (user) => {
     if (!user) {
       $('#userBox').hidden = true;
       show('loginView');
@@ -92,9 +92,14 @@ function initAuth() {
     }
     $('#userEmail').textContent = user.email || '';
     $('#userBox').hidden = false;
+    show('loadingView');
+    // The database decides who the admin is (the email in firestore.rules)
+    if (!(await isAdmin())) { show('deniedView'); return; }
     show('appView');
     loadHouses();
   });
+
+  $('#deniedOut').addEventListener('click', () => signOut(auth));
 
   $('#loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();

@@ -4,6 +4,7 @@ import {
   sendEmailVerification, sendPasswordResetEmail, updateProfile, signOut,
   GoogleAuthProvider, signInWithPopup, getAdditionalUserInfo
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getRole, HOME } from './roles.js';
 
 window.TAGBH_AUTHPAGE_READY = true;
 
@@ -69,9 +70,9 @@ function authMessage(err) {
 const SAVE_FAILED = 'Couldn’t save your account. Check your internet connection and try again.';
 const CHECK_FAILED = 'Couldn’t check your account. Check your internet connection and try again.';
 
-// Students go back to the review, the previous page, or the map. Landlords go to their dashboard.
+// Students go back to the review, the previous page, or the map. Everyone else goes to their own page.
 function destination(role) {
-  if (role === 'landlord') return 'landlord.html';
+  if (role && role !== 'student') return HOME[role];
   if (reviewId) {
     return 'index.html?review=' + encodeURIComponent(reviewId) + (reviewRating ? '&rating=' + encodeURIComponent(reviewRating) : '');
   }
@@ -90,13 +91,6 @@ function goOn(role) {
 function splitName(full) {
   const parts = String(full || '').trim().split(/\s+/).filter(Boolean);
   return { firstName: parts[0] || '', lastName: parts.slice(1).join(' ') };
-}
-
-// An account is either a student (users/{uid}) or a landlord (landlords/{uid})
-async function getRole(user) {
-  const has = (col) => fs.getDoc(fs.doc(db, col, user.uid)).then((snap) => snap.exists());
-  const [landlord, student] = await Promise.all([has('landlords'), has('users')]);
-  return landlord ? 'landlord' : student ? 'student' : null;
 }
 
 function createRole(user, role, info) {
@@ -222,7 +216,7 @@ export function initAuthPage(mode) {
       return;
     }
 
-    if (isSignup && chosenRole && role !== chosenRole) {
+    if (isSignup && chosenRole && ROLES.includes(role) && role !== chosenRole) {
       await signOut(auth);
       fail(role === 'student'
         ? 'This is already a student account. Use a different email to sign up as a landlord.'
@@ -248,7 +242,9 @@ export function initAuthPage(mode) {
     signedInRole = role;
     $('#signedInName').textContent = user.displayName || user.email;
     $('#signedInEmail').textContent = user.email || '';
-    $('#signedInGo').textContent = role === 'landlord' ? 'Go to your boarding houses' : 'Go to the map';
+    $('#signedInGo').textContent = {
+      landlord: 'Go to your boarding houses', verifier: 'Go to the Verify page', admin: 'Go to the admin page'
+    }[role] || 'Go to the map';
     show('signedInView');
   });
 
@@ -373,7 +369,10 @@ export function initAuthPage(mode) {
         const cred = await createUserWithEmailAndPassword(auth, email, password);
         await updateProfile(cred.user, { displayName: firstName + ' ' + lastName });
         try {
-          await createRole(cred.user, role, { firstName: firstName, lastName: lastName, phone: phone });
+          // Verifiers added by the admin don't get a student or landlord role
+          if (!(await getRole(cred.user))) {
+            await createRole(cred.user, role, { firstName: firstName, lastName: lastName, phone: phone });
+          }
         } catch (err) {
           console.warn('TAGBH: account type not saved. They will be asked again after logging in.', err);
         }

@@ -22,6 +22,7 @@
     <span class="app-tag">Admin</span>
     <div class="app-header__right" id="userBox" hidden>
       <span class="app-user" id="userEmail"></span>
+      <a class="btn btn--outline btn--sm" href="verify.html">Verify landlords</a>
       <button class="btn btn--outline btn--sm" id="signOutBtn" type="button">Sign out</button>
     </div>
   </header>
@@ -63,6 +64,16 @@
         <p class="form-error" id="loginError" role="alert"></p>
         <button class="btn btn--dark btn--block" type="submit" id="loginBtn">Sign in</button>
       </form>
+    </section>
+
+    <!-- Signed in, but not the admin -->
+    <section class="view view--center" id="deniedView" hidden>
+      <div class="card">
+        <h1>For the admin only</h1>
+        <p class="muted">This account can’t use the admin page.</p>
+        <a class="btn btn--dark btn--block" href="index.html">Go to the map</a>
+        <button class="link-btn" type="button" id="deniedOut">Sign out</button>
+      </div>
     </section>
 
     <!-- Editor app -->
@@ -154,7 +165,6 @@
                 </select>
               </label>
             </div>
-            <p class="hint">The landlord signs up on the landlord page with this email to manage this boarding house.</p>
           </section>
 
           <section class="section">

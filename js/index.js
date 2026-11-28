@@ -516,6 +516,7 @@
     const u = currentUser();
     if (!u) return 'signup';
     if (u.role === 'landlord') return 'landlord';
+    if (u.role === 'verifier' || u.role === 'admin') return 'staff';
     if (!u.role) return 'setup';
     if (!u.verified) return 'login';
     if (h.ownerEmail && h.ownerEmail === u.email) return 'own';
@@ -527,6 +528,7 @@
     login: () => 'Confirm your email to rate',
     setup: () => 'Finish setting up your account to rate',
     landlord: () => 'Landlord accounts can’t write reviews',
+    staff: () => 'Only student accounts can write reviews',
     own: () => 'You can’t rate your own boarding house',
     write: (n) => 'Rate ' + starWord(n)
   };
@@ -539,7 +541,7 @@
     let hits = '';
     for (let n = 1; n <= 5; n++) {
       const label = ' data-n="' + n + '" aria-label="' + esc(RATE_HINT[mode](n)) + '"';
-      if (mode === 'write' || mode === 'own' || mode === 'landlord') {
+      if (mode === 'write' || mode === 'own' || mode === 'landlord' || mode === 'staff') {
         hits += '<button class="rate__hit" type="button" data-rate="' + n + '"' + label + '></button>';
       } else {
         const page = mode === 'signup' ? 'signup.html' : 'login.html';
@@ -590,7 +592,7 @@
   // Button at the top of the reviews list: write / edit your review, or sign up
   function reviewCta(h, reviews) {
     const mode = rateMode(h);
-    if (mode === 'own' || mode === 'landlord') return '';
+    if (mode === 'own' || mode === 'landlord' || mode === 'staff') return '';
     if (mode === 'write') {
       const mine = (reviews || []).some((r) => r.id === currentUser().uid);
       return '<button class="btn btn--light btn--block rv-cta d-anim" style="--i:0" type="button" data-action="write">' +
@@ -937,31 +939,87 @@
   $('#zoomIn').addEventListener('click', () => map.zoomIn());
   $('#zoomOut').addEventListener('click', () => map.zoomOut());
 
+  /* ---------- Your location ---------- */
+  // Asked for when the map opens. The red pin follows you; the map centers on you once.
   const locateBtn = $('#locateBtn');
+  const ME_PIN =
+    '<svg class="me-pin" viewBox="0 0 30 42" aria-hidden="true">' +
+      '<ellipse class="me-pin__ring me-pin__ring--pulse" cx="15" cy="38" rx="9" ry="3"/>' +
+      '<ellipse class="me-pin__ring" cx="15" cy="38" rx="9" ry="3"/>' +
+      '<path class="me-pin__body" fill-rule="evenodd" d="M15 38C12 33.5 2.5 24 2.5 13.5a12.5 12.5 0 0 1 25 0C27.5 24 18 33.5 15 38zM20 13.5a5 5 0 1 0-10 0 5 5 0 0 0 10 0z"/>' +
+    '</svg>';
+  let watchId = null;
+  let flyOnFix = false;
+  let toldOutside = false;
+
+  function flyToMe() {
+    map.flyTo(state.me, Math.max(map.getZoom(), 16), { duration: mqReduce.matches ? 0 : 0.8 });
+  }
+
+  function onPosition(pos) {
+    locateBtn.classList.remove('is-loading');
+    const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+    if (!CITY_BOUNDS.contains(ll)) {
+      if (!toldOutside || flyOnFix) toast('You’re outside Tagbilaran City, so your location isn’t shown');
+      toldOutside = true;
+      flyOnFix = false;
+      return;
+    }
+    const first = !state.me;
+    state.me = ll;
+    if (!meMarker) {
+      meMarker = L.marker(ll, {
+        icon: L.divIcon({ className: 'me-wrap', html: ME_PIN, iconSize: [30, 42], iconAnchor: [15, 38], tooltipAnchor: [0, -40] }),
+        keyboard: false, interactive: false, zIndexOffset: 900
+      }).bindTooltip('You', { permanent: true, direction: 'top', className: 'me-tip' }).addTo(map);
+    } else {
+      meMarker.setLatLng(ll);
+    }
+    locateBtn.classList.add('is-active');
+    // Center on you the first time, unless a boarding house is already open
+    if (flyOnFix || (first && !isDetailsOpen())) flyToMe();
+    flyOnFix = false;
+    if (first) refreshDetails();
+  }
+
+  function onPositionError(err) {
+    locateBtn.classList.remove('is-loading');
+    const blocked = err.code === 1;
+    // Keep watching after a short signal loss; stop only if location is blocked
+    if (blocked && watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    if (!flyOnFix || state.me) return; // asked by itself when the map opened: stay quiet
+    if (blocked) flyOnFix = false;
+    toast(blocked
+      ? 'Location is blocked. Allow it for this site in your browser settings to see boarding houses near you.'
+      : 'Couldn’t get your location. Check that location is on, then try again.');
+  }
+
+  function watchMe() {
+    if (watchId !== null) return;
+    watchId = navigator.geolocation.watchPosition(onPosition, onPositionError,
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+  }
+
   locateBtn.addEventListener('click', () => {
     if (!('geolocation' in navigator)) { toast('Your browser can’t share your location'); return; }
+    if (state.me) { flyToMe(); return; }
+    flyOnFix = true;
     locateBtn.classList.add('is-loading');
-    navigator.geolocation.getCurrentPosition((pos) => {
-      locateBtn.classList.remove('is-loading');
-      const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
-      if (!CITY_BOUNDS.contains(ll)) { toast('You’re outside Tagbilaran City'); return; }
-      state.me = ll;
-      if (!meMarker) {
-        meMarker = L.marker(ll, {
-          icon: L.divIcon({ className: 'me-wrap', html: '<div class="me"><span class="me__pulse"></span><span class="me__dot"></span></div>', iconSize: [18, 18], iconAnchor: [9, 9] }),
-          keyboard: false, interactive: false, zIndexOffset: 800
-        }).bindTooltip('You', { permanent: true, direction: 'top', className: 'me-tip', offset: [0, -14] }).addTo(map);
-      } else {
-        meMarker.setLatLng(ll);
-      }
-      locateBtn.classList.add('is-active');
-      map.flyTo(ll, Math.max(map.getZoom(), 16), { duration: mqReduce.matches ? 0 : 0.8 });
-      refreshDetails();
-    }, (err) => {
-      locateBtn.classList.remove('is-loading');
-      toast(err.code === 1 ? 'Location permission was denied' : 'Couldn’t get your location. Try again.');
-    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    watchMe();
   });
+
+  // Ask for location as soon as the map opens (skipped if it was blocked before)
+  if ('geolocation' in navigator) {
+    const ask = () => watchMe();
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' })
+        .then((p) => { if (p.state !== 'denied') ask(); })
+        .catch(ask);
+    } else {
+      ask();
+    }
+  }
 
   /* ---------- Global interactions ---------- */
   map.on('click', () => { closeDropdowns(); closeSearch(); closeDetails(); });

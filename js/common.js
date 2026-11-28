@@ -25,7 +25,10 @@
     back: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14zM10 11v6M14 11v6"/>',
-    alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>'
+    alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+    file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'
   };
   const FILLED = {
     house: '<path d="M12 3.2 3 10.4V20a1 1 0 0 0 1 1h5.5v-6h5v6H20a1 1 0 0 0 1-1v-9.6L12 3.2Z"/>',
@@ -268,8 +271,15 @@
     if (!box) return;
     const list = menu.querySelector('[data-menu-list]');
     if (list) {
-      list.hidden = !!u && u.role !== 'landlord';
-      list.href = u ? 'landlord.html' : 'signup.html?role=landlord';
+      const link = !u ? ['signup.html?role=landlord', 'plus', 'List a property']
+        : { landlord: ['landlord.html', 'plus', 'List a property'],
+            verifier: ['verify.html', 'shield', 'Verify landlords'],
+            admin: ['admin.html', 'key', 'Admin page'] }[u.role];
+      list.hidden = !link;
+      if (link) {
+        list.href = link[0];
+        list.innerHTML = icon(link[1]) + link[2];
+      }
     }
     if (!u) {
       box.classList.remove('menu__auth--user');

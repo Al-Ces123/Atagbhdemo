@@ -44,10 +44,10 @@
       </div>
     </section>
 
-    <!-- Student account -->
+    <!-- Not a landlord account -->
     <section class="view view--center" id="studentView" hidden>
       <div class="card">
-        <h1>This is a student account</h1>
+        <h1>This isn’t a landlord account</h1>
         <p class="muted">To list a boarding house, log out and sign up as a landlord with a different email.</p>
         <a class="btn btn--dark btn--block" href="index.html">Go to the map</a>
         <button class="link-btn" type="button" id="studentOut">Log out</button>
@@ -68,7 +68,7 @@
     <section class="view dash" id="dashView" hidden>
       <div class="dash__head">
         <div>
-          <p class="dash__hello" id="dashHello"></p>
+          <p class="dash__hello"><span id="dashHello"></span><span class="vbadge" id="dashBadge" hidden><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>Verified</span></p>
           <h1 class="dash__title">Your boarding houses</h1>
         </div>
         <button class="btn btn--dark" type="button" id="addBtn">
@@ -77,6 +77,7 @@
         </button>
       </div>
 
+      <div class="verify-card" id="verifyCard" hidden></div>
       <div class="stats" id="stats"></div>
       <div class="listings" id="listings"></div>
     </section>
@@ -98,7 +99,7 @@
           </button>
         </div>
 
-        <p class="notice" id="newNotice" hidden>New boarding houses show on the map after the TAGBH admin approves them.</p>
+        <p class="notice" id="newNotice" hidden>New boarding houses show on the map once your account is verified.</p>
 
         <section class="section">
           <h2 class="section__title">Basic info</h2>
@@ -207,6 +208,59 @@
         </div>
         <div id="reviewsBody"></div>
       </div>
+    </section>
+  </div>
+
+  <!-- Account verification drawer -->
+  <div class="drawer" id="verifyDrawer" aria-hidden="true">
+    <div class="drawer__overlay" data-drawer-close></div>
+    <section class="drawer__panel drawer__panel--narrow" role="dialog" aria-modal="true" aria-labelledby="verifyTitle">
+      <form class="editor vf" id="verifyForm" novalidate>
+        <div class="editor__top">
+          <div class="editor__heading">
+            <p class="editor__eyebrow">Account verification</p>
+            <h1 class="editor__title" id="verifyTitle">Verify your account</h1>
+          </div>
+          <button class="icon-btn drawer__close" type="button" data-drawer-close aria-label="Close">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <section class="section">
+          <h2 class="section__title">Documents</h2>
+          <p class="hint">Send at least one: a business or Mayor’s permit, a DTI or SEC registration, or a water or electricity bill for the boarding house’s address. Photos or PDFs.</p>
+          <div class="vf-files" id="vfFiles"></div>
+          <label class="vf-add" id="vfAdd">
+            <input type="file" id="vfInput" accept="image/*,application/pdf" multiple>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+            <span>Add a photo or PDF</span>
+          </label>
+          <small class="field__error field__error--block" id="err-files"></small>
+        </section>
+
+        <section class="section">
+          <h2 class="section__title">Business registration <span class="vf-opt">(optional)</span></h2>
+          <div class="grid-2">
+            <label class="field">
+              <span class="field__label">Registered business name</span>
+              <input class="input" id="vfBizName" type="text" maxlength="120" autocomplete="organization">
+            </label>
+            <label class="field">
+              <span class="field__label">DTI or SEC number</span>
+              <input class="input" id="vfRegNo" type="text" maxlength="40">
+            </label>
+          </div>
+          <p class="hint">Verifiers can look these up on the DTI and SEC websites.</p>
+        </section>
+
+        <p class="vf-privacy">Only TAGBH verifiers can see your documents. They’re deleted once your account is checked.</p>
+
+        <div class="editor__actions">
+          <span class="spacer"></span>
+          <button class="btn btn--outline" type="button" data-drawer-close>Cancel</button>
+          <button class="btn btn--dark btn--save" id="vfSubmit" type="submit">Send for verification</button>
+        </div>
+      </form>
     </section>
   </div>
 
