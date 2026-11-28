@@ -159,7 +159,7 @@ export function createHouseForm(form) {
         const list = await res.json();
         placeCache.set(key, list.filter((r) => inCity(Number(r.lat), Number(r.lon))));
       } catch (err) {
-        showPlace(placeMsg('Search is unavailable at the moment. Please drag the pin or click the map instead.'));
+        showPlace(placeMsg('Search is currently unavailable. Please drag the pin or click the map instead.'));
         return;
       } finally {
         placeBtn.disabled = false;
@@ -168,7 +168,7 @@ export function createHouseForm(form) {
 
     found = placeCache.get(key) || [];
     if (!found.length) {
-      showPlace(placeMsg('No matching places were found. Try a street name or a nearby landmark, then drag the pin.'));
+      showPlace(placeMsg('No matching places found. Try a street name or landmark.'));
       return;
     }
     showPlace(found.map((r, i) => {
@@ -233,7 +233,7 @@ export function createHouseForm(form) {
 
     if (!name) errors.name = 'Please enter the name of the boarding house.';
     if (!address) errors.address = 'Please enter the street address.';
-    if (phone && !/^[0-9+()\-\s]{7,20}$/.test(phone)) errors.phone = 'Please enter a valid number, for example 0917 123 4567.';
+    if (phone && !/^[0-9+()\-\s]{7,20}$/.test(phone)) errors.phone = 'Please enter a valid contact number, for example 0917 123 4567.';
     if (messenger && !/^https:\/\/\S+$/.test(messenger)) errors.messenger = 'Please enter the full link, beginning with https://';
     if (price != null && (!Number.isFinite(price) || price < 0)) errors.price = 'Please enter an amount in pesos, for example 2500.';
     if (rooms != null && (!Number.isInteger(rooms) || rooms < 0)) errors.rooms = 'Please enter a whole number, for example 3.';

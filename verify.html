@@ -48,8 +48,8 @@
 
     <section class="view view--center" id="deniedView" hidden>
       <div class="card">
-        <h1>For verifiers only</h1>
-        <p class="muted">This page is available to TAGBH verifiers only. If you need access, please contact the administrator.</p>
+        <h1>Verifier access only</h1>
+        <p class="muted">If you need access, please contact the administrator.</p>
         <a class="btn btn--dark btn--block" href="index.html">Go to the map</a>
         <button class="link-btn" type="button" id="deniedOut">Log out</button>
       </div>
@@ -82,7 +82,7 @@
 
       <section class="detail-pane" id="detailPane">
         <div class="detail-empty" id="detailEmpty">
-          <p>Select a request to review it.</p>
+          <p>Select a request to review.</p>
         </div>
         <div id="detail" hidden></div>
       </section>
@@ -109,7 +109,7 @@
             <button class="btn btn--dark" type="submit" id="verifierAddBtn">Add</button>
           </form>
           <small class="field__error field__error--block" id="verifierError"></small>
-          <p class="hint">Verifiers log in on the Log in page with this email address and are taken directly to this page. If they do not have an account yet, they should sign up with this email address first.</p>
+          <p class="hint">Verifiers log in with this email address and are taken directly to this page. New verifiers must first sign up with this email address.</p>
         </section>
         <ul class="vr-list" id="verifierList"></ul>
       </div>

@@ -688,7 +688,7 @@
           '<div class="rv-form__meta"><span>Posting as <b>' + esc(u.reviewName) + '</b></span><span class="rv-count">' + (mine && mine.comment ? mine.comment.length : 0) + ' / ' + MAX_COMMENT + '</span></div>' +
           '<p class="rv-error" role="alert"></p>' +
           '<button class="btn btn--light btn--block" type="submit">' + (mine ? 'Update review' : 'Post review') + '</button>' +
-          (mine ? '<button class="rv-delete" type="button" data-action="delete-review">Delete my review</button>' : '') +
+          (mine ? '<button class="rv-delete" type="button" data-action="delete-review">Delete review</button>' : '') +
         '</form>';
     });
   }
@@ -834,7 +834,7 @@
     }
     if (action === 'delete-review') {
       const ok = await T.confirm({
-        title: 'Delete your review?', text: 'Your rating and comment will be permanently removed from this boarding house.',
+        title: 'Delete your review?', text: 'Your rating and comment will be permanently removed.',
         ok: 'Delete', danger: true
       });
       if (!ok) return;
@@ -989,8 +989,8 @@
     if (!flyOnFix || state.me) return; // asked by itself when the map opened: stay quiet
     if (blocked) flyOnFix = false;
     toast(blocked
-      ? 'Location access is blocked. To see boarding houses near you, allow location access for this site in your browser settings.'
-      : 'Your location could not be determined. Please make sure location services are on and try again.');
+      ? 'Location access is blocked. Enable it in your browser settings to see nearby boarding houses.'
+      : 'Your location could not be determined. Please turn on location services and try again.');
   }
 
   function watchMe() {

@@ -67,8 +67,8 @@ function authMessage(err) {
   }
 }
 
-const SAVE_FAILED = 'We were unable to save your account. Please check your internet connection and try again.';
-const CHECK_FAILED = 'We were unable to load your account. Please check your internet connection and try again.';
+const SAVE_FAILED = 'Your account could not be saved. Please check your internet connection and try again.';
+const CHECK_FAILED = 'Your account could not be loaded. Please check your internet connection and try again.';
 
 // Students go back to the review, the previous page, or the map. Everyone else goes to their own page.
 function destination(role) {
@@ -176,7 +176,7 @@ export function initAuthPage(mode) {
 
   function showFinish() {
     finishing = true;
-    $('#roleTitle').textContent = 'One more step';
+    $('#roleTitle').textContent = 'Complete your account';
     if ($('#roleSwitch')) $('#roleSwitch').hidden = true;
     $('#roleOther').hidden = false;
     $('#roleError').textContent = '';
@@ -336,7 +336,7 @@ export function initAuthPage(mode) {
 
     $('#forgotBtn').addEventListener('click', async () => {
       const email = $('#email').value.trim();
-      if (!EMAIL_RE.test(email)) { $('#formError').textContent = 'Please enter your email address above first.'; $('#email').focus(); return; }
+      if (!EMAIL_RE.test(email)) { $('#formError').textContent = 'Please enter your email address first.'; $('#email').focus(); return; }
       try {
         await sendPasswordResetEmail(auth, email);
         $('#formError').textContent = '';
@@ -398,7 +398,7 @@ export function initAuthPage(mode) {
         await user.getIdToken(true); // so the database sees the confirmed email
         await afterSignIn(user, null, toast);
       } else {
-        toast('Your email address has not been confirmed yet. Please open the link we sent you, then try again.');
+        toast('Your email address has not been confirmed. Open the confirmation link, then try again.');
       }
     } catch (err) {
       toast(authMessage(err));

@@ -77,7 +77,7 @@ function setBusy(btn, busy, text) {
 
 function fsMessage(err) {
   switch (err && err.code) {
-    case 'permission-denied': return 'You don’t have permission to do this. Confirm your email address, then try again.';
+    case 'permission-denied': return 'You do not have permission to perform this action. Please confirm your email address and try again.';
     case 'unavailable': return 'Unable to reach the server. Please check your internet connection.';
     default: return 'Something went wrong. Please try again. (' + ((err && err.message) || err) + ')';
   }
@@ -423,7 +423,7 @@ function renderDetail(loading) {
           '<label class="check"><input type="checkbox" data-check="call"' + (checks.call ? ' checked' : '') + '> Landlord contacted by phone</label>' +
         '</div>' +
         '<label class="field"><span class="field__label">Note to the landlord</span>' +
-          '<textarea class="note-input" id="noteInput" maxlength="500" placeholder="Required when placing a request on hold or rejecting it. Example: The address on the utility bill does not match the boarding house.">' + esc(a.note || '') + '</textarea>' +
+          '<textarea class="note-input" id="noteInput" maxlength="500" placeholder="Required for hold or rejection. Example: The address on the utility bill does not match the boarding house.">' + esc(a.note || '') + '</textarea>' +
         '</label>' + last) +
       '<div class="editor__actions">' +
         (removable
@@ -447,7 +447,7 @@ function openFile(f) {
   const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
   const win = window.open(url, '_blank');
   if (win) win.opener = null;
-  else toast('Allow pop-ups for this site to open documents.');
+  else toast('Please allow pop-ups for this site to open documents.');
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
@@ -479,7 +479,7 @@ async function decide(status, btn) {
     const ok = await T.confirm({
       title: 'Verify ' + name + '?',
       text: (waiting.length
-        ? plural(waiting.length, 'pending boarding house') + ' will be published, and future listings will be published immediately.'
+        ? plural(waiting.length, 'pending boarding house') + ' and all future listings will be published immediately.'
         : 'Future listings from this landlord will be published immediately.') +
         ' The submitted documents will be deleted.',
       ok: 'Verify', icon: 'shield'
@@ -534,7 +534,7 @@ async function removeCurrent(btn) {
   if (!a) return;
   const ok = await T.confirm({
     title: 'Remove this request?',
-    text: 'The rejected request from ' + (a.name || a.email) + ' will be removed from this list. The landlord may still submit a new request.',
+    text: 'The rejected request from ' + (a.name || a.email) + ' will be removed. The landlord may still submit a new request.',
     ok: 'Remove', danger: true, icon: 'trash'
   });
   if (!ok) return;

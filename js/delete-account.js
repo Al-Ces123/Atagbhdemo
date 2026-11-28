@@ -1,6 +1,7 @@
 import { app, db, fs } from './firebase.js';
 import {
-  getAuth, deleteUser, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider
+  getAuth, deleteUser, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider,
+  sendPasswordResetEmail
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getRole } from './roles.js';
 
@@ -8,10 +9,10 @@ import { getRole } from './roles.js';
 const T = window.TAGBH;
 
 const WHAT_IS_DELETED = {
-  student: 'Your account, your profile and all of your reviews will be permanently deleted. This cannot be undone.',
-  landlord: 'Your account, your profile and your verification records will be permanently deleted. ' +
-    'Your boarding houses will remain on the map without a linked landlord until the TAGBH administrator removes or reassigns them. ' +
-    'To remove a listing from the map, delete it from your dashboard first. This cannot be undone.'
+  student: 'Your account, profile and reviews will be deleted. This cannot be undone.',
+  landlord: 'Your account, profile and verification records will be deleted. ' +
+    'Your boarding houses will remain on the map, unlinked, until the administrator removes them. ' +
+    'To remove a listing, delete it from your dashboard first. This cannot be undone.'
 };
 
 function authMessage(err) {
@@ -21,7 +22,7 @@ function authMessage(err) {
     case 'auth/wrong-password': return 'The password is incorrect.';
     case 'auth/too-many-requests': return 'Too many attempts. Please wait a moment and try again.';
     case 'auth/network-request-failed': return 'Unable to connect. Please check your internet connection.';
-    case 'auth/popup-blocked': return 'Your browser blocked the Google window. Please allow pop-ups for this site and try again.';
+    case 'auth/popup-blocked': return 'Your browser blocked the Google sign-in window. Please allow pop-ups for this site and try again.';
     case 'auth/user-mismatch': return 'Please choose the same Google account you are logged in with.';
     case 'permission-denied': return 'Some of your data could not be deleted. Please try again.';
     default: return 'Something went wrong. Please try again.';
@@ -41,9 +42,11 @@ function confirmIdentity(user, role) {
       '<span class="confirm__icon confirm__icon--danger">' + T.icon('trash') + '</span>' +
       '<h2 class="confirm__title" id="delTitle">Confirm your identity</h2>' +
       '<p class="confirm__text">' + (google
-        ? 'For your security, continue with Google to confirm that you want to delete this account.'
-        : 'For your security, enter your password to confirm that you want to delete this account.') + '</p>' +
-      (google ? '' : '<input class="input confirm__input" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">') +
+        ? 'For your security, continue with Google to confirm.'
+        : 'For your security, enter your password to continue.') + '</p>' +
+      (google ? '' : '<input class="input confirm__input" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">' +
+        '<button type="button" class="confirm__link" data-act="forgot">Forgot password?</button>') +
+      '<p class="confirm__note" role="status"></p>' +
       '<p class="confirm__error" role="alert"></p>' +
       '<div class="confirm__actions">' +
         '<button type="button" class="btn btn--line" data-act="cancel">Cancel</button>' +
@@ -57,6 +60,8 @@ function confirmIdentity(user, role) {
   const form = wrap.querySelector('form');
   const input = wrap.querySelector('.confirm__input');
   const error = wrap.querySelector('.confirm__error');
+  const note = wrap.querySelector('.confirm__note');
+  const forgot = wrap.querySelector('[data-act="forgot"]');
   const submit = wrap.querySelector('button[type="submit"]');
   const cancel = wrap.querySelector('.btn--line');
   (input || cancel).focus({ preventScroll: true });
@@ -72,6 +77,21 @@ function confirmIdentity(user, role) {
     const onKey = (e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); e.stopImmediatePropagation(); close(false); } };
     document.addEventListener('keydown', onKey, true);
     wrap.addEventListener('click', (e) => { if (!busy && e.target.closest('[data-act="cancel"]')) close(false); });
+
+    if (forgot) forgot.addEventListener('click', async () => {
+      if (busy) return;
+      forgot.disabled = true;
+      error.textContent = '';
+      try {
+        await sendPasswordResetEmail(getAuth(app), user.email);
+        note.textContent = 'A password reset link has been sent to ' + user.email + '. After setting a new password, enter it here.';
+        forgot.textContent = 'Resend reset link';
+        setTimeout(() => { forgot.disabled = false; }, 30000);
+      } catch (err) {
+        forgot.disabled = false;
+        error.textContent = authMessage(err);
+      }
+    });
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();

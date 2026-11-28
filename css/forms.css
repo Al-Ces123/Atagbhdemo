@@ -126,7 +126,7 @@ select.input {
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 14px; }
 
 .mini-map {
-  position: relative;
+  position: relative; z-index: 0; isolation: isolate;
   height: 300px; margin-bottom: 10px;
   border-radius: 14px; overflow: hidden;
   border: 1px solid var(--gray-100); background: #f3f3f1;

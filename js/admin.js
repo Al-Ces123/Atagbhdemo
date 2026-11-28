@@ -68,7 +68,7 @@ function authMessage(err) {
 
 function fsMessage(err) {
   switch (err && err.code) {
-    case 'permission-denied': return 'You don’t have permission to do this. Make sure your email address is listed as an administrator in the Firestore rules.';
+    case 'permission-denied': return 'You do not have permission to perform this action. Make sure your email address is listed as an administrator in the Firestore rules.';
     case 'unavailable': return 'Unable to reach the server. Please check your internet connection.';
     case 'not-found': return 'Firestore database not found. Create it in the Firebase console.';
     default: return 'Something went wrong. Please try again. (' + ((err && err.message) || err) + ')';
@@ -77,7 +77,7 @@ function fsMessage(err) {
 
 async function confirmDiscard() {
   return !hf.isDirty() || T.confirm({
-    title: 'Discard changes?', text: 'Any changes you have not saved will be lost.', ok: 'Discard', danger: true, icon: 'alert'
+    title: 'Discard changes?', text: 'Unsaved changes will be lost.', ok: 'Discard', danger: true, icon: 'alert'
   });
 }
 
@@ -125,7 +125,7 @@ function initAuth() {
     const ok = await T.confirm({
       title: 'Log out?',
       text: hf.isDirty()
-        ? 'You have unsaved changes. They will be lost if you log out.'
+        ? 'Unsaved changes will be lost.'
         : 'You will need to log in again to manage TAGBH.',
       ok: 'Log out', icon: 'logout'
     });
@@ -347,7 +347,7 @@ async function removeCurrent() {
   if (!h || !h.id) return;
   const ok = await T.confirm({
     title: 'Delete this boarding house?',
-    text: '“' + h.name + '” will be permanently removed from the map. This cannot be undone.',
+    text: '“' + h.name + '” will be removed from the map. This cannot be undone.',
     ok: 'Delete', danger: true
   });
   if (!ok) return;
@@ -371,7 +371,7 @@ async function removeCurrent() {
 
 async function importStarterData() {
   const src = (window.TAGBH_DATA && window.TAGBH_DATA.houses) || [];
-  if (!src.length) { toast('js/data.js has no boarding houses to import'); return; }
+  if (!src.length) { toast('There are no boarding houses in js/data.js to import.'); return; }
   const ok = await T.confirm({
     title: 'Import boarding houses?',
     text: src.length + ' boarding houses from js/data.js will be added to Firebase.',
@@ -422,7 +422,7 @@ $('#approveBtn').addEventListener('click', () => setStatusAndSave('approved'));
 $('#rejectBtn').addEventListener('click', async () => {
   const ok = await T.confirm({
     title: 'Reject this listing?',
-    text: 'The listing will remain hidden from the map, and the landlord will see it as not approved.',
+    text: 'The listing will remain hidden, and the landlord will see it as not approved.',
     ok: 'Reject', danger: true, icon: 'alert'
   });
   if (ok) setStatusAndSave('rejected');

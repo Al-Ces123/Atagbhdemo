@@ -75,7 +75,7 @@ function authMessage(err) {
 
 function fsMessage(err) {
   switch (err && err.code) {
-    case 'permission-denied': return 'You don’t have permission to do this. Please confirm your email address and try again.';
+    case 'permission-denied': return 'You do not have permission to perform this action. Please confirm your email address and try again.';
     case 'unavailable': return 'Unable to reach the server. Please check your internet connection.';
     default: return 'Something went wrong. Please try again. (' + ((err && err.message) || err) + ')';
   }
@@ -104,7 +104,7 @@ function initAuth() {
     try {
       role = await getRole(user);
     } catch (err) {
-      $('#loadingBox').innerHTML = '<p class="muted">We were unable to load your account. Please check your internet connection and reload this page.</p>';
+      $('#loadingBox').innerHTML = '<p class="muted">Your account could not be loaded. Please check your internet connection and reload the page.</p>';
       show('loadingView');
       return;
     }
@@ -137,7 +137,7 @@ function initAuth() {
         show('dashView');
         loadDashboard();
       } else {
-        toast('Your email address has not been confirmed yet. Please open the link we sent you, then try again.');
+        toast('Your email address has not been confirmed. Open the confirmation link, then try again.');
       }
     } catch (err) {
       toast(authMessage(err));
@@ -160,7 +160,7 @@ function initAuth() {
     const ok = await T.confirm({
       title: 'Log out?',
       text: isOpen(editorDrawer) && hf.isDirty()
-        ? 'You have unsaved changes. They will be lost if you log out.'
+        ? 'Unsaved changes will be lost.'
         : 'You will need to log in again to manage your boarding houses.',
       ok: 'Log out', icon: 'logout'
     });
@@ -333,7 +333,7 @@ async function closeDrawer(drawer, force) {
   if (!isOpen(drawer)) return true;
   if (!force && drawer === editorDrawer && hf.isDirty()) {
     const ok = await T.confirm({
-      title: 'Discard changes?', text: 'Any changes you have not saved will be lost.', ok: 'Discard', danger: true, icon: 'alert'
+      title: 'Discard changes?', text: 'Unsaved changes will be lost.', ok: 'Discard', danger: true, icon: 'alert'
     });
     if (!ok) return false;
   }
@@ -366,7 +366,7 @@ function openEditor(h) {
   $('#newNotice').hidden = !state.isNew || isVerified();
   $('#deleteBtn').hidden = state.isNew;
   $('#saveBtn').textContent = state.isNew ? 'Add boarding house' : 'Save changes';
-  $('#editorUpdated').textContent = state.isNew ? '' : (h.updated ? 'Last updated ' + h.updated : 'Not updated yet');
+  $('#editorUpdated').textContent = state.isNew ? '' : (h.updated ? 'Last updated ' + h.updated : 'Not yet updated');
 
   openDrawer(editorDrawer);
   hf.setupMap();
@@ -488,7 +488,7 @@ function renderReviews() {
   const list = (state.reviews.get(h.id) || []).slice().sort(newestFirst);
   const body = $('#reviewsBody');
   if (!list.length) {
-    body.innerHTML = '<p class="rvp-empty">There are no reviews yet. When students review this boarding house, you can reply to them here.</p>';
+    body.innerHTML = '<p class="rvp-empty">No reviews yet. You can reply to student reviews here.</p>';
     return;
   }
   const s = T.summarize(list);
@@ -562,7 +562,7 @@ $('#reviewsBody').addEventListener('submit', (e) => {
   const r = findReview(f.dataset.review);
   const text = f.querySelector('textarea').value.trim();
   if (!r) return;
-  if (!text) { toast('Please write a reply first.'); return; }
+  if (!text) { toast('Please enter a reply.'); return; }
   saveReply(r, text, f.querySelector('[type="submit"]'));
 });
 
@@ -697,7 +697,7 @@ async function readProof(file) {
   let data;
   if (isPdf) {
     data = (await readAsDataURL(file)).replace(/^data:[^,]*,/, 'data:application/pdf;base64,');
-    if (data.length > MAX_DATA) throw new Error('“' + file.name + '” is too large. Please upload a photo or screenshot of it instead.');
+    if (data.length > MAX_DATA) throw new Error('“' + file.name + '” is too large. Please upload a photo or screenshot instead.');
   } else if (/^image\//.test(file.type)) {
     data = await shrinkImage(file);
     if (!data) throw new Error('“' + file.name + '” could not be opened. Please upload a JPG or PNG image.');

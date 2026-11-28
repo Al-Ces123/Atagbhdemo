@@ -102,7 +102,7 @@
           </select>
         </div>
         <div class="import-banner" id="importBanner" hidden>
-          <p>Your Firebase database is empty. Import the boarding houses from <code>js/data.js</code> to start editing.</p>
+          <p>The database is empty. Import the boarding houses from <code>js/data.js</code> to begin.</p>
           <button class="btn btn--light btn--block" id="importBtn" type="button">Import boarding houses</button>
         </div>
         <ul class="house-list" id="houseList" aria-label="Boarding houses"></ul>
@@ -110,7 +110,7 @@
 
       <section class="editor-pane" id="editorPane">
         <div class="editor-empty" id="editorEmpty">
-          <p>Select a boarding house to edit it,<br>or select <b>Add</b> to create a new one.</p>
+          <p>Select a boarding house to edit,<br>or select <b>Add</b> to create one.</p>
         </div>
 
         <form class="editor" id="editor" hidden novalidate>
@@ -126,13 +126,13 @@
           </div>
 
           <div class="approve-bar" id="approveBar" hidden>
-            <p>This boarding house was submitted by a landlord. It will be published once you approve it.</p>
+            <p>Submitted by a landlord. It will be published once approved.</p>
             <button class="btn btn--light" id="approveBtn" type="button">Approve</button>
             <button class="btn btn--ghost-light" id="rejectBtn" type="button">Reject</button>
           </div>
 
           <section class="section">
-            <h2 class="section__title">Basic info</h2>
+            <h2 class="section__title">Basic information</h2>
             <label class="field">
               <span class="field__label">Name</span>
               <input class="input" id="fName" type="text" maxlength="120" required>
@@ -227,7 +227,7 @@
               <ul class="place-results" id="placeResults" hidden></ul>
             </div>
             <div class="mini-map" id="miniMap" aria-label="Drag the pin to set the location"></div>
-            <p class="hint">Search for the street or a nearby landmark, then drag the pin to the exact location.</p>
+            <p class="hint">Search for a street or landmark, then drag the pin to the exact location.</p>
             <div class="grid-2">
               <label class="field">
                 <span class="field__label">Latitude</span>
