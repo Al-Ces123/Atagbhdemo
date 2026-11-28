@@ -1,8 +1,9 @@
+
 window.TAGBH_CONFIG = {
   cartoKey: 'cb1_5h97_1_0cfb8113e67361aecb9e3899',
 
-  appCheckKey: '6LffVzYuAAAAAPAgwYBKF1pBDa7PVmnRrSiRLIXz',
-
+  // Firebase console → Project settings → Your apps → Web app → "SDK setup and configuration" → Config.
+  // Leave apiKey empty to keep using js/data.js only.
   firebase: {
     apiKey: 'AIzaSyASOVLLcHQeZRiH4VrfMk5GegPFGpF861Y',
     authDomain: 'tagbh-a03ea.firebaseapp.com',

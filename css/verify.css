@@ -149,7 +149,8 @@
   padding: 10px 10px 10px 16px; border-radius: 14px; background: var(--white); border: 1px solid var(--gray-100);
   font-size: 14px; font-weight: 500; animation: rise .4s var(--ease) backwards;
 }
-.vr-list li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vr-list .vr-email { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vr-list li.list-empty { display: block; background: none; border: 0; padding: 28px 16px; animation: none; }
 .vr-list .icon-btn { width: 36px; height: 36px; }
 .vr-list .icon-btn .icon { width: 16px; height: 16px; }
 .vr-list .icon-btn:hover { color: #b91c1c; transform: none; }
