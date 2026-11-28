@@ -405,7 +405,7 @@ function renderVerifiers(loading) {
   if (loading) { ul.innerHTML = '<li class="list-empty"><span class="spinner"></span></li>'; return; }
   if (!state.verifiers.length) { ul.innerHTML = '<li class="list-empty">No verifiers yet.</li>'; return; }
   ul.innerHTML = state.verifiers.map((email, i) =>
-    '<li style="animation-delay:' + Math.min(i, 8) * 40 + 'ms"><span class="vr-email">' + esc(email) + '</span>' +
+    '<li style="animation-delay:' + Math.min(i, 8) * 40 + 'ms"><span>' + esc(email) + '</span>' +
       '<button class="icon-btn" type="button" data-remove="' + esc(email) + '" aria-label="Remove ' + esc(email) + '">' + icon('trash') + '</button></li>').join('');
 }
 
