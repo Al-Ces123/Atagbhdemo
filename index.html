@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="description" content="Find boarding houses near your university in Tagbilaran City, Bohol.">
-  <title>TAGBH — Boarding House Finder · Tagbilaran City</title>
+  <title>TAGBH · Boarding House Finder · Tagbilaran City</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -62,9 +62,11 @@
   </div>
 
   <!-- Result count -->
-  <div class="count-chip" id="countChip" aria-live="polite">
-    <span class="count-chip__num" id="countNum">0</span>
-    <span id="countText">boarding houses</span>
+  <div class="map-info">
+    <div class="count-chip" id="countChip" aria-live="polite">
+      <span class="count-chip__num" id="countNum">0</span>
+      <span id="countText">boarding houses</span>
+    </div>
   </div>
 
   <!-- Map controls -->
@@ -100,7 +102,10 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
   <script src="js/data.js"></script>
+  <script src="js/config.js"></script>
   <script src="js/common.js"></script>
-  <script src="js/index.js"></script>
+  <script type="module" src="js/session.js"></script>
+  <!-- Loads Firebase data (if set up), then starts js/index.js -->
+  <script type="module" src="js/index-data.js"></script>
 </body>
 </html>

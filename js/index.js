@@ -1,7 +1,3 @@
-/* =========================================================
-   TAGBH — Map page (index.html)
-   Leaflet map, markers, filters, search, details panel
-   ========================================================= */
 (function () {
   'use strict';
 
@@ -13,7 +9,7 @@
 
   /* ---------- Setup ---------- */
   const DATA = window.TAGBH_DATA;
-  const HOUSES = DATA.houses;
+  const HOUSES = DATA.houses || [];
   const UNIS = DATA.universities;
   const icon = window.TAGBH.icon;
   const $ = (sel) => document.querySelector(sel);
@@ -77,11 +73,7 @@
     wheelPxPerZoomLevel: 90
   });
 
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd',
-    maxZoom: 20,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
-  }).addTo(map);
+  window.TAGBH.baseTiles().addTo(map);
   map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
 
   const cluster = L.markerClusterGroup({
@@ -92,7 +84,11 @@
     iconCreateFunction(c) {
       const n = c.getChildCount();
       const size = n < 10 ? 38 : n < 30 ? 46 : 54;
-      return L.divIcon({ html: '<div class="cluster__inner">' + n + '</div>', className: 'cluster', iconSize: [size, size] });
+      // Green if any house inside has rooms, red if all are full, black otherwise
+      const kids = c.getAllChildMarkers();
+      const status = kids.some((k) => k.options.status === 'available') ? 'available'
+        : kids.every((k) => k.options.status === 'full') ? 'full' : 'unknown';
+      return L.divIcon({ html: '<div class="cluster__inner" data-status="' + status + '">' + n + '</div>', className: 'cluster', iconSize: [size, size] });
     }
   });
   map.addLayer(cluster);
@@ -107,13 +103,13 @@
     const html =
       '<div class="pin" data-status="' + statusOf(h) + '" style="--d:' + Math.round(Math.random() * 600) + 'ms">' +
         '<span class="pin__body">' + icon('house', 'pin__icon') + '</span>' +
-        '<span class="pin__dot"></span>' +
       '</div>';
 
     const m = L.marker(llOf(h), {
       icon: L.divIcon({ className: 'pin-wrap', html: html, iconSize: [34, 40], iconAnchor: [17, 39], tooltipAnchor: [0, -36] }),
       riseOnHover: true,
-      keyboard: true
+      keyboard: true,
+      status: statusOf(h)
     });
 
     if (canHover) m.bindTooltip(esc(h.name), { direction: 'top', className: 'pin-tip', opacity: 1 });
@@ -237,17 +233,26 @@
     const label = root.querySelector('.chip__label');
     let focusIdx = -1, selected = 0;
 
-    menu.innerHTML = items.map((it, i) =>
-      '<li class="dd__option" role="option" id="' + root.id + '-opt-' + i + '" aria-selected="' + (i === 0) + '">' +
-        '<span><span class="dd__name">' + esc(it.label) + '</span>' +
-        (it.sub ? '<span class="dd__sub">' + esc(it.sub) + '</span>' : '') + '</span>' +
-        icon('check') +
-      '</li>').join('');
-    const opts = Array.prototype.slice.call(menu.children);
+    // Items with a "group" get a small heading above the first one (e.g. Universities, Colleges)
+    let lastGroup = null;
+    menu.innerHTML = items.map((it, i) => {
+      const heading = it.group && it.group !== lastGroup ? '<li class="dd__group" role="presentation">' + esc(it.group) + '</li>' : '';
+      if (it.group) lastGroup = it.group;
+      return heading +
+        '<li class="dd__option" role="option" id="' + root.id + '-opt-' + i + '" aria-selected="' + (i === 0) + '">' +
+          '<span><span class="dd__name">' + esc(it.label) + '</span>' +
+          (it.sub ? '<span class="dd__sub">' + esc(it.sub) + '</span>' : '') + '</span>' +
+          icon('check') +
+        '</li>';
+    }).join('');
+    const opts = Array.prototype.slice.call(menu.querySelectorAll('.dd__option'));
 
     function highlight() {
       opts.forEach((o, i) => o.classList.toggle('is-focus', i === focusIdx));
-      if (opts[focusIdx]) toggle.setAttribute('aria-activedescendant', opts[focusIdx].id);
+      if (opts[focusIdx]) {
+        toggle.setAttribute('aria-activedescendant', opts[focusIdx].id);
+        opts[focusIdx].scrollIntoView({ block: 'nearest' });
+      }
     }
     function open() {
       closeDropdowns(api);
@@ -302,8 +307,15 @@
     dropdowns.forEach((d) => { if (d !== except) d.close(); });
   }
 
+  // Universities first, then colleges ("type": "college" in js/data.js)
+  const schoolItems = (colleges, group) => UNIS
+    .filter((u) => (u.type === 'college') === colleges)
+    .map((u) => ({ label: u.name, sub: u.area, short: u.short, value: u, group: group }));
+
   const ddUni = createDropdown($('#ddUniversity'),
-    [{ label: 'All universities', value: null }].concat(UNIS.map((u) => ({ label: u.name, sub: u.area, short: u.short, value: u }))),
+    [{ label: 'All schools', value: null }]
+      .concat(schoolItems(false, 'Universities'))
+      .concat(schoolItems(true, 'Colleges')),
     setUniversity);
 
   const ddBudget = createDropdown($('#ddBudget'),
@@ -463,10 +475,6 @@
       : h.lat + ',' + h.lng;
     const directions = 'https://www.google.com/maps/dir/?api=1&destination=' + dest;
 
-    const note = h.approx === 'area'
-      ? 'This street isn’t mapped yet, so the pin shows the general area in ' + esc(h.barangay) + '.'
-      : 'Pin is placed along the street, not on the exact building.';
-
     let i = 0;
     const a = () => ' d-anim" style="--i:' + (i++);
 
@@ -486,19 +494,382 @@
       '<div class="d-actions' + a() + '">' +
         '<a class="btn btn--light btn--block" href="' + directions + '" target="_blank" rel="noopener">' + icon('nav') + 'Get directions</a>' +
       '</div>' +
-      (h.approx ? '<p class="d-note' + a() + '">' + icon('info') + '<span>' + note + '</span></p>' : '');
+      '<div class="d-rating' + a() + '" id="dRating">' + ratingInner(h) + '</div>';
   }
 
-  function openDetails(h) {
+  /* ---------- Ratings + reviews ---------- */
+  const T = window.TAGBH;
+  const reviewsCache = new Map();
+
+  // Reviews come from Firebase (js/index-data.js). Without Firebase there are none.
+  function getReviews(id) {
+    if (!window.TAGBH_DB) return Promise.resolve([]);
+    if (!reviewsCache.has(id)) {
+      reviewsCache.set(id, window.TAGBH_DB.reviews(id).catch(() => { reviewsCache.delete(id); return null; }));
+    }
+    return reviewsCache.get(id);
+  }
+
+  /* ---------- Who is rating: guest, landlord, unconfirmed, owner, or a confirmed student ---------- */
+  const currentUser = () => window.TAGBH_USER || null;
+  function rateMode(h) {
+    const u = currentUser();
+    if (!u) return 'signup';
+    if (u.role === 'landlord') return 'landlord';
+    if (!u.role) return 'setup';
+    if (!u.verified) return 'login';
+    if (h.ownerEmail && h.ownerEmail === u.email) return 'own';
+    return window.TAGBH_DB ? 'write' : 'signup';
+  }
+  const starWord = (n) => n + ' star' + (n > 1 ? 's' : '');
+  const RATE_HINT = {
+    signup: (n) => 'Sign up to rate ' + starWord(n),
+    login: () => 'Confirm your email to rate',
+    setup: () => 'Finish setting up your account to rate',
+    landlord: () => 'Landlord accounts can’t write reviews',
+    own: () => 'You can’t rate your own boarding house',
+    write: (n) => 'Rate ' + starWord(n)
+  };
+
+  // Clickable stars: guests go to Sign up, confirmed students open the review form
+  const STAR_ROW = new Array(6).join(T.icon('star', 'star'));
+  function rateStars(h, avg, loading) {
+    const pct = Math.max(0, Math.min(100, (Number(avg) || 0) / 5 * 100));
+    const mode = rateMode(h);
+    let hits = '';
+    for (let n = 1; n <= 5; n++) {
+      const label = ' data-n="' + n + '" aria-label="' + esc(RATE_HINT[mode](n)) + '"';
+      if (mode === 'write' || mode === 'own' || mode === 'landlord') {
+        hits += '<button class="rate__hit" type="button" data-rate="' + n + '"' + label + '></button>';
+      } else {
+        const page = mode === 'signup' ? 'signup.html' : 'login.html';
+        hits += '<a class="rate__hit" href="' + page + '?review=' + encodeURIComponent(h.id) + '&rating=' + n + '"' + label + '></a>';
+      }
+    }
+    return '<span class="stars rate' + (loading ? ' stars--loading' : '') + '" style="--pct:' + pct + '%" data-pct="' + pct + '">' +
+      '<span class="stars__row stars__row--empty">' + STAR_ROW + '</span>' +
+      '<span class="stars__row stars__row--fill">' + STAR_ROW + '</span>' +
+      '<span class="rate__hits">' + hits + '</span>' +
+    '</span>';
+  }
+
+  // Stars + "See all reviews" under Get directions. reviews: undefined = loading, null = error
+  function ratingInner(h, reviews) {
+    let stars = rateStars(h, 0, true);
+    let text = '<span class="d-rating__muted">Loading reviews…</span>';
+    if (reviews === null) {
+      stars = rateStars(h, 0);
+      text = '<span class="d-rating__muted">Couldn’t load reviews</span>';
+    } else if (reviews) {
+      const s = T.summarize(reviews);
+      stars = rateStars(h, s.avg);
+      text = s.count
+        ? '<b>' + s.avg.toFixed(1) + '</b> <span class="d-rating__muted">· ' + plural(s.count, 'review') + '</span>'
+        : '<span class="d-rating__muted">No reviews yet</span>';
+    }
+    return '<div class="d-rating__row">' + stars + '<span class="d-rating__text">' + text + '</span></div>' +
+      '<button class="btn btn--ghost-light btn--block" type="button" data-action="reviews">See all reviews</button>';
+  }
+
+  function reviewItem(r, k) {
+    const name = String(r.name || 'Anonymous');
+    const u = currentUser();
+    const mine = u && r.id === u.uid;
+    return '<li class="rv d-anim' + (mine ? ' rv--mine' : '') + '" style="--i:' + Math.min(k, 8) + '">' +
+      '<div class="rv__head">' +
+        '<span class="rv__avatar">' + esc(name.trim().charAt(0).toUpperCase() || 'A') + '</span>' +
+        '<div class="rv__who"><span class="rv__name">' + esc(name) + (mine ? ' <span class="rv__you">You</span>' : '') + '</span>' +
+          '<span class="rv__date">' + esc(T.fmtDate(r.createdAt)) + '</span></div>' +
+        T.stars(r.rating) +
+      '</div>' +
+      (r.comment ? '<p class="rv__text">' + esc(r.comment) + '</p>' : '') +
+      (r.reply ? '<div class="rv__reply"><span class="rv__reply-label">Reply from the owner</span><p>' + esc(r.reply) + '</p></div>' : '') +
+    '</li>';
+  }
+
+  // Button at the top of the reviews list: write / edit your review, or sign up
+  function reviewCta(h, reviews) {
+    const mode = rateMode(h);
+    if (mode === 'own' || mode === 'landlord') return '';
+    if (mode === 'write') {
+      const mine = (reviews || []).some((r) => r.id === currentUser().uid);
+      return '<button class="btn btn--light btn--block rv-cta d-anim" style="--i:0" type="button" data-action="write">' +
+        (mine ? 'Edit your review' : 'Write a review') + '</button>';
+    }
+    const page = mode === 'signup' ? 'signup.html' : 'login.html';
+    const label = { signup: 'Sign up to write a review', login: 'Confirm your email to write a review', setup: 'Finish setting up your account' }[mode];
+    return '<a class="btn btn--light btn--block rv-cta d-anim" style="--i:0" href="' + page + '?review=' + encodeURIComponent(h.id) + '">' + label + '</a>';
+  }
+
+  function reviewsBody(h, reviews) {
+    if (reviews === undefined) return '<div class="rv-loading"><span class="rv-spinner"></span></div>';
+    if (reviews === null) return '<p class="rv-empty">Couldn’t load reviews. Check your connection and try again.</p>';
+    if (!reviews.length) return reviewCta(h, reviews) + '<p class="rv-empty d-anim">No reviews yet.</p>';
+
+    const s = T.summarize(reviews);
+    const counts = [5, 4, 3, 2, 1].map((n) => reviews.filter((r) => Math.round(r.rating) === n).length);
+    const sorted = reviews.slice().sort((x, y) => (T.toDate(y.createdAt) || 0) - (T.toDate(x.createdAt) || 0));
+    return '' +
+      '<div class="rv-summary d-anim" style="--i:0">' +
+        '<div class="rv-score"><span class="rv-score__num">' + s.avg.toFixed(1) + '</span>' + T.stars(s.avg) +
+          '<span class="rv-score__count">' + plural(s.count, 'review') + '</span></div>' +
+        '<div class="rv-bars">' + counts.map((c, k) =>
+          '<div class="rv-bar"><span>' + (5 - k) + '</span><span class="rv-bar__track"><i style="width:' + (s.count ? c / s.count * 100 : 0) + '%"></i></span><span>' + c + '</span></div>').join('') +
+        '</div>' +
+      '</div>' +
+      reviewCta(h, reviews) +
+      '<ul class="rv-list">' + sorted.map((r, k) => reviewItem(r, k + 1)).join('') + '</ul>';
+  }
+
+  function showInfo(h, keepScroll) {
+    detailsBody.dataset.view = 'info';
     detailsBody.innerHTML = renderDetails(h);
+    if (!keepScroll) detailsBody.scrollTop = 0;
+    getReviews(h.id).then((reviews) => {
+      const el = document.getElementById('dRating');
+      if (!el || state.activeId !== h.id || detailsBody.dataset.view !== 'info') return;
+      el.innerHTML = ratingInner(h, reviews);
+    });
+  }
+
+  function showReviews(h) {
+    detailsBody.dataset.view = 'reviews';
+    detailsBody.innerHTML =
+      '<button class="d-back d-anim" style="--i:0" type="button" data-action="back">' + icon('back') + 'Back</button>' +
+      '<p class="d-eyebrow d-anim" style="--i:1">Reviews</p>' +
+      '<h2 class="d-title d-anim" style="--i:2" id="detailsName">' + esc(h.name) + '</h2>' +
+      '<div id="dReviews">' + reviewsBody(h, undefined) + '</div>';
     detailsBody.scrollTop = 0;
+    getReviews(h.id).then((reviews) => {
+      const el = document.getElementById('dReviews');
+      if (!el || state.activeId !== h.id || detailsBody.dataset.view !== 'reviews') return;
+      el.innerHTML = reviewsBody(h, reviews);
+    });
+  }
+
+  /* ---------- Write / edit / delete your review ---------- */
+  const RATING_WORDS = ['Tap a star to rate', 'Terrible', 'Poor', 'Okay', 'Good', 'Great'];
+  const MAX_COMMENT = 1000;
+
+  function pickStars(value) {
+    let out = '';
+    for (let n = 1; n <= 5; n++) {
+      out += '<button class="pick' + (n <= value ? ' is-on' : '') + '" type="button" role="radio" data-pick="' + n + '"' +
+        ' aria-checked="' + (n === value) + '" aria-label="' + starWord(n) + '">' + T.icon('star') + '</button>';
+    }
+    return out;
+  }
+
+  function showWrite(h, rating) {
+    const u = currentUser();
+    if (rateMode(h) !== 'write') { showInfo(h); return; }
+    detailsBody.dataset.view = 'write';
+    detailsBody.innerHTML =
+      '<button class="d-back d-anim" style="--i:0" type="button" data-action="back">' + icon('back') + 'Back</button>' +
+      '<p class="d-eyebrow d-anim" style="--i:1" id="writeEyebrow">Write a review</p>' +
+      '<h2 class="d-title d-anim" style="--i:2" id="detailsName">' + esc(h.name) + '</h2>' +
+      '<div id="dWrite"><div class="rv-loading"><span class="rv-spinner"></span></div></div>';
+    detailsBody.scrollTop = 0;
+
+    getReviews(h.id).then((reviews) => {
+      const box = document.getElementById('dWrite');
+      if (!box || state.activeId !== h.id || detailsBody.dataset.view !== 'write') return;
+      const mine = (reviews || []).find((r) => r.id === u.uid) || null;
+      const value = Number(rating) || (mine ? Number(mine.rating) : 0);
+      if (mine) document.getElementById('writeEyebrow').textContent = 'Your review';
+
+      box.innerHTML =
+        '<form class="rv-form d-anim" style="--i:3" novalidate data-value="' + value + '">' +
+          '<div class="rv-pick" role="radiogroup" aria-label="Your rating">' + pickStars(value) + '</div>' +
+          '<p class="rv-pick__word">' + RATING_WORDS[value] + '</p>' +
+          '<label class="rv-form__label" for="rvComment">Your review <span>(optional)</span></label>' +
+          '<textarea id="rvComment" maxlength="' + MAX_COMMENT + '" rows="5" placeholder="How were the rooms, the landlord, water, Wi-Fi, noise, safety?">' + esc(mine ? mine.comment || '' : '') + '</textarea>' +
+          '<div class="rv-form__meta"><span>Posting as <b>' + esc(u.reviewName) + '</b></span><span class="rv-count">' + (mine && mine.comment ? mine.comment.length : 0) + ' / ' + MAX_COMMENT + '</span></div>' +
+          '<p class="rv-error" role="alert"></p>' +
+          '<button class="btn btn--light btn--block" type="submit">' + (mine ? 'Update review' : 'Post review') + '</button>' +
+          (mine ? '<button class="rv-delete" type="button" data-action="delete-review">Delete my review</button>' : '') +
+        '</form>';
+    });
+  }
+
+  function setPick(form, value) {
+    form.dataset.value = value;
+    form.querySelectorAll('.pick').forEach((b) => {
+      const n = Number(b.dataset.pick);
+      b.classList.toggle('is-on', n <= value);
+      b.setAttribute('aria-checked', String(n === value));
+    });
+    form.querySelector('.rv-pick__word').textContent = RATING_WORDS[value];
+    form.querySelector('.rv-error').textContent = '';
+  }
+
+  function updateCache(houseId, fn) {
+    return getReviews(houseId).then((list) => {
+      const next = fn((list || []).slice());
+      reviewsCache.set(houseId, Promise.resolve(next));
+      return next;
+    });
+  }
+
+  function reviewError(err) {
+    if (err && err.code === 'permission-denied') return 'Couldn’t save. Make sure your email is confirmed, then try again.';
+    if (err && err.code === 'unavailable') return 'No internet connection. Try again.';
+    return 'Couldn’t save your review. Try again.';
+  }
+
+  detailsBody.addEventListener('submit', async (e) => {
+    const form = e.target.closest('.rv-form');
+    if (!form) return;
+    e.preventDefault();
+    const h = byId.get(state.activeId);
+    const u = currentUser();
+    const rating = Number(form.dataset.value);
+    const comment = form.querySelector('textarea').value.trim();
+    const errEl = form.querySelector('.rv-error');
+    if (!rating) { errEl.textContent = 'Choose 1 to 5 stars.'; return; }
+
+    const btn = form.querySelector('[type="submit"]');
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+    try {
+      const list = await getReviews(h.id);
+      const mine = (list || []).find((r) => r.id === u.uid) || null;
+      await window.TAGBH_DB.saveReview(h.id, { rating: rating, comment: comment }, !!mine);
+      await updateCache(h.id, (items) => {
+        const rest = items.filter((r) => r.id !== u.uid);
+        rest.push(Object.assign({}, mine || {}, {
+          id: u.uid, name: mine ? mine.name : u.reviewName, rating: rating, comment: comment,
+          createdAt: mine ? mine.createdAt : new Date()
+        }));
+        return rest;
+      });
+      toast(mine ? 'Your review was updated' : 'Thanks! Your review is posted.');
+      showInfo(h);
+    } catch (err) {
+      errEl.textContent = reviewError(err);
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  });
+
+  detailsBody.addEventListener('input', (e) => {
+    if (e.target.id !== 'rvComment') return;
+    const count = detailsBody.querySelector('.rv-count');
+    if (count) count.textContent = e.target.value.length + ' / ' + MAX_COMMENT;
+  });
+
+  // Star picker: hover previews, click chooses
+  detailsBody.addEventListener('mouseover', (e) => {
+    const b = e.target.closest('.pick');
+    if (!b) return;
+    const form = b.closest('.rv-form');
+    const n = Number(b.dataset.pick);
+    form.querySelectorAll('.pick').forEach((x) => x.classList.toggle('is-hover', Number(x.dataset.pick) <= n));
+    form.classList.add('is-previewing');
+  });
+  detailsBody.addEventListener('mouseout', (e) => {
+    const pick = e.target.closest('.rv-pick');
+    if (!pick || pick.contains(e.relatedTarget)) return;
+    const form = pick.closest('.rv-form');
+    form.classList.remove('is-previewing');
+    form.querySelectorAll('.pick').forEach((x) => x.classList.remove('is-hover'));
+  });
+
+  /* ---------- Rating stars under Get directions ---------- */
+  // Hovering a star previews the rating and says what clicking does
+  function previewRating(hit) {
+    const rate = hit.closest('.rate');
+    const n = Number(hit.dataset.n);
+    rate.classList.add('is-hover');
+    rate.style.setProperty('--pct', (n * 20) + '%');
+    const text = detailsBody.querySelector('.d-rating__text');
+    if (!text) return;
+    if (text.dataset.orig === undefined) text.dataset.orig = text.innerHTML;
+    text.innerHTML = '<span class="d-rating__muted">' + esc(RATE_HINT[rateMode(byId.get(state.activeId))](n)) + '</span>';
+  }
+  function endPreview(rate) {
+    rate.classList.remove('is-hover');
+    rate.style.setProperty('--pct', rate.dataset.pct + '%');
+    const text = detailsBody.querySelector('.d-rating__text');
+    if (text && text.dataset.orig !== undefined) {
+      text.innerHTML = text.dataset.orig;
+      delete text.dataset.orig;
+    }
+  }
+  ['mouseover', 'focusin'].forEach((type) => detailsBody.addEventListener(type, (e) => {
+    const hit = e.target.closest('.rate__hit');
+    if (hit) previewRating(hit);
+  }));
+  ['mouseout', 'focusout'].forEach((type) => detailsBody.addEventListener(type, (e) => {
+    const rate = e.target.closest('.rate');
+    if (rate && !rate.contains(e.relatedTarget)) endPreview(rate);
+  }));
+
+  detailsBody.addEventListener('click', async (e) => {
+    if (!state.activeId) return;
+    const h = byId.get(state.activeId);
+
+    const pick = e.target.closest('.pick');
+    if (pick) { setPick(pick.closest('.rv-form'), Number(pick.dataset.pick)); return; }
+
+    const rate = e.target.closest('[data-rate]');
+    if (rate) {
+      const mode = rateMode(h);
+      if (mode === 'write') showWrite(h, Number(rate.dataset.rate));
+      else toast(RATE_HINT[mode]());
+      return;
+    }
+
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    if (action === 'reviews') showReviews(h);
+    if (action === 'write') showWrite(h, 0);
+    if (action === 'back') {
+      showInfo(h);
+      const again = detailsBody.querySelector('[data-action="reviews"]');
+      if (again) again.focus({ preventScroll: true });
+    }
+    if (action === 'delete-review') {
+      const ok = await T.confirm({
+        title: 'Delete your review?', text: 'Your stars and comment will be removed from this boarding house.',
+        ok: 'Delete', danger: true
+      });
+      if (!ok) return;
+      try {
+        await window.TAGBH_DB.deleteReview(h.id);
+        const uid = currentUser().uid;
+        await updateCache(h.id, (items) => items.filter((r) => r.id !== uid));
+        toast('Your review was deleted');
+        showInfo(h);
+      } catch (err) {
+        toast(reviewError(err));
+      }
+    }
+  });
+
+  // Logging in or out changes what the stars do
+  document.addEventListener('tagbh:user', () => {
+    if (!isDetailsOpen() || !state.activeId) return;
+    const h = byId.get(state.activeId);
+    const view = detailsBody.dataset.view;
+    if (view === 'info') showInfo(h, true);
+    else if (view === 'reviews') showReviews(h);
+    else if (view === 'write' && rateMode(h) !== 'write') showInfo(h);
+  });
+
+  function openDetails(h) {
+    showInfo(h);
     details.classList.add('is-open');
     details.setAttribute('aria-hidden', 'false');
     document.body.classList.add('details-open');
+    // Every opening counts as one view for the landlord
+    if (window.TAGBH_DB) window.TAGBH_DB.trackView(h.id);
   }
 
   function refreshDetails() {
-    if (isDetailsOpen() && state.activeId) detailsBody.innerHTML = renderDetails(byId.get(state.activeId));
+    if (isDetailsOpen() && state.activeId && detailsBody.dataset.view === 'info') showInfo(byId.get(state.activeId), true);
   }
 
   function closeDetails() {
@@ -610,13 +981,38 @@
     const openDd = dropdowns.find((d) => d.isOpen());
     if (openDd) { openDd.close(); return; }
     if (isSearchOpen()) { closeSearch(); searchToggle.focus({ preventScroll: true }); return; }
+    if (isDetailsOpen() && detailsBody.dataset.view !== 'info') { showInfo(byId.get(state.activeId)); return; }
     if (isDetailsOpen()) closeDetails();
   });
 
   /* ---------- Start ---------- */
   applyFilters();
-  map.fitBounds(L.latLngBounds(HOUSES.map((h) => [h.lat, h.lng])), {
-    paddingTopLeft: [24, 90], paddingBottomRight: [24, 70], maxZoom: 17
-  });
+  if (HOUSES.length) {
+    map.fitBounds(L.latLngBounds(HOUSES.map((h) => [h.lat, h.lng])), {
+      paddingTopLeft: [24, 90], paddingBottomRight: [24, 70], maxZoom: 17
+    });
+  } else {
+    map.setView([9.6495, 123.8565], 16); // no boarding houses to show yet
+  }
   setTimeout(() => mapEl.classList.add('is-ready'), 1600);
+
+  // Coming back from Log in / Sign up: open that boarding house and its review form
+  (function openPendingReview() {
+    const qs = new URLSearchParams(location.search);
+    const id = qs.get('review');
+    if (!id) return;
+    history.replaceState(null, '', location.pathname);
+    if (!byId.has(id)) return;
+    const rating = Number(qs.get('rating')) || 0;
+    setTimeout(() => selectHouse(id), 300);
+    const go = () => setTimeout(() => {
+      const h = byId.get(id);
+      if (state.activeId === id && rateMode(h) === 'write') showWrite(h, rating);
+    }, 900);
+    if (window.TAGBH_USER_READY) go();
+    else document.addEventListener('tagbh:user', function once() {
+      document.removeEventListener('tagbh:user', once);
+      go();
+    });
+  })();
 })();
