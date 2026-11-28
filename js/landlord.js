@@ -18,7 +18,7 @@ const plural = (n, word) => Number(n).toLocaleString('en-PH') + ' ' + word + (n 
 const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
 const isMobile = () => window.matchMedia('(max-width: 760px)').matches;
 
-const STATUS = { approved: 'On the map', pending: 'Waiting for approval', rejected: 'Not approved' };
+const STATUS = { approved: 'Published', pending: 'Pending approval', rejected: 'Not approved' };
 const statusOf = (h) => h.status || 'approved';
 const newestFirst = (a, b) => (T.toDate(b.createdAt) || 0) - (T.toDate(a.createdAt) || 0);
 
@@ -67,17 +67,17 @@ function setBusy(btn, busy, text) {
 
 function authMessage(err) {
   switch (err && err.code) {
-    case 'auth/too-many-requests': return 'Too many tries. Wait a minute, then try again.';
-    case 'auth/network-request-failed': return 'No internet connection.';
-    default: return 'Something went wrong. ' + ((err && err.message) || '');
+    case 'auth/too-many-requests': return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/network-request-failed': return 'Unable to connect. Please check your internet connection.';
+    default: return 'Something went wrong. Please try again.';
   }
 }
 
 function fsMessage(err) {
   switch (err && err.code) {
-    case 'permission-denied': return 'Not allowed. Make sure your email is confirmed, then try again.';
-    case 'unavailable': return 'Can’t reach the server. Check your internet connection.';
-    default: return 'Something went wrong: ' + ((err && err.message) || err);
+    case 'permission-denied': return 'You don’t have permission to do this. Please confirm your email address and try again.';
+    case 'unavailable': return 'Unable to reach the server. Please check your internet connection.';
+    default: return 'Something went wrong. Please try again. (' + ((err && err.message) || err) + ')';
   }
 }
 
@@ -104,7 +104,7 @@ function initAuth() {
     try {
       role = await getRole(user);
     } catch (err) {
-      $('#loadingBox').innerHTML = '<p class="muted">Couldn’t check your account. Check your internet connection, then reload this page.</p>';
+      $('#loadingBox').innerHTML = '<p class="muted">We were unable to load your account. Please check your internet connection and reload this page.</p>';
       show('loadingView');
       return;
     }
@@ -121,7 +121,7 @@ function initAuth() {
   });
 
   $('#studentOut').addEventListener('click', async () => {
-    const ok = await T.confirm({ title: 'Log out?', text: 'You can log back in anytime.', ok: 'Log out', icon: 'logout' });
+    const ok = await T.confirm({ title: 'Log out?', text: 'You will need to log in again to manage your boarding houses.', ok: 'Log out', icon: 'logout' });
     if (ok) await signOut(auth);
   });
 
@@ -137,7 +137,7 @@ function initAuth() {
         show('dashView');
         loadDashboard();
       } else {
-        toast('Your email isn’t confirmed yet. Open the link we sent, then try again.');
+        toast('Your email address has not been confirmed yet. Please open the link we sent you, then try again.');
       }
     } catch (err) {
       toast(authMessage(err));
@@ -150,7 +150,7 @@ function initAuth() {
     if (!auth.currentUser) return;
     try {
       await sendEmailVerification(auth.currentUser);
-      toast('Link sent again to ' + auth.currentUser.email);
+      toast('A new confirmation link has been sent to ' + auth.currentUser.email + '.');
     } catch (err) {
       toast(authMessage(err));
     }
@@ -158,11 +158,11 @@ function initAuth() {
 
   $('#signOutBtn').addEventListener('click', async () => {
     const ok = await T.confirm({
-      title: 'Sign out?',
+      title: 'Log out?',
       text: isOpen(editorDrawer) && hf.isDirty()
-        ? 'You have unsaved changes. They will be lost if you sign out.'
-        : 'You’ll need your email and password to sign back in.',
-      ok: 'Sign out', icon: 'logout'
+        ? 'You have unsaved changes. They will be lost if you log out.'
+        : 'You will need to log in again to manage your boarding houses.',
+      ok: 'Log out', icon: 'logout'
     });
     if (!ok) return;
     hf.markClean();
@@ -179,7 +179,7 @@ async function loadDashboard() {
   const read = (col) => fs.getDoc(fs.doc(db, col, user.uid)).then((snap) => (snap.exists() ? snap.data() : null)).catch(() => null);
   [state.profile, state.verification] = await Promise.all([read('landlords'), read('verifications')]);
   const name = (state.profile && state.profile.name) || user.displayName || '';
-  $('#dashHello').textContent = name ? 'Hi, ' + name.split(' ')[0] : 'Welcome';
+  $('#dashHello').textContent = name ? 'Welcome, ' + name.split(' ')[0] : 'Welcome';
 
   try {
     // Which houses are mine: the private owners list (plus any not moved there yet)
@@ -202,7 +202,7 @@ async function loadDashboard() {
     state.reviews = new Map(state.houses.map((h, i) => [h.id, lists[i]]));
     render();
   } catch (err) {
-    $('#listings').innerHTML = '<div class="empty"><h2>Couldn’t load your boarding houses</h2><p>' + esc(fsMessage(err)) + '</p></div>';
+    $('#listings').innerHTML = '<div class="empty"><h2>Unable to load your boarding houses</h2><p>' + esc(fsMessage(err)) + '</p></div>';
   }
 }
 
@@ -228,7 +228,7 @@ function renderStats() {
 
 function card(h, i) {
   const st = statusOf(h);
-  const label = st === 'pending' && !isVerified() ? 'Waiting for verification' : STATUS[st];
+  const label = st === 'pending' && !isVerified() ? 'Pending verification' : STATUS[st];
   const rv = state.reviews.get(h.id) || [];
   const s = T.summarize(rv);
   return '<article class="lcard" data-id="' + esc(h.id) + '" style="--i:' + i + '">' +
@@ -238,7 +238,7 @@ function card(h, i) {
     '<div class="lcard__stats">' +
       '<span class="lcard__stat">' + icon('eye') + plural(Number(h.views) || 0, 'view') + '</span>' +
       '<span class="lcard__stat">' + icon('star', 'star-ico') + (s.count ? s.avg.toFixed(1) + ' (' + s.count + ')' : 'No reviews') + '</span>' +
-      '<span class="lcard__stat">' + icon('key') + (h.price != null ? peso(h.price) + '/mo' : 'No rent set') + '</span>' +
+      '<span class="lcard__stat">' + icon('key') + (h.price != null ? peso(h.price) + '/mo' : 'Rent not set') + '</span>' +
     '</div>' +
     '<div class="lcard__avail">' +
       '<span class="lcard__label">Available rooms</span>' +
@@ -261,7 +261,7 @@ function renderListings() {
   if (!state.houses.length) {
     el.innerHTML = '<div class="empty">' +
       '<h2>No boarding houses yet</h2>' +
-      '<p>Add your boarding house to get started.</p>' +
+      '<p>Add your first boarding house to get started.</p>' +
       '<button class="btn btn--dark" type="button" data-act="add">Add boarding house</button>' +
     '</div>';
     return;
@@ -333,7 +333,7 @@ async function closeDrawer(drawer, force) {
   if (!isOpen(drawer)) return true;
   if (!force && drawer === editorDrawer && hf.isDirty()) {
     const ok = await T.confirm({
-      title: 'Discard changes?', text: 'Your unsaved changes will be lost.', ok: 'Discard', danger: true, icon: 'alert'
+      title: 'Discard changes?', text: 'Any changes you have not saved will be lost.', ok: 'Discard', danger: true, icon: 'alert'
     });
     if (!ok) return false;
   }
@@ -383,7 +383,7 @@ form.addEventListener('submit', async (e) => {
   const { data, errors } = hf.read();
   hf.showErrors(errors);
   if (Object.keys(errors).length) {
-    toast('Check the highlighted fields');
+    toast('Please review the highlighted fields.');
     hf.focusFirstError(errors);
     return;
   }
@@ -406,11 +406,11 @@ form.addEventListener('submit', async (e) => {
       await batch.commit();
       state.houses.push(Object.assign({}, data, { id: ref.id, createdAt: new Date() }));
       state.reviews.set(ref.id, []);
-      toast(isVerified() ? 'Added. It’s on the map now.' : 'Saved. It shows on the map once your account is verified.');
+      toast(isVerified() ? 'Your boarding house has been published.' : 'Your boarding house has been saved. It will be published once your account is verified.');
     } else {
       await fs.updateDoc(fs.doc(db, HOUSES, state.editing.id), data);
       Object.assign(state.editing, data);
-      toast('Changes saved');
+      toast('Your changes have been saved.');
     }
     state.houses.sort((a, b) => String(a.name).localeCompare(String(b.name)));
     hf.markClean();
@@ -428,7 +428,7 @@ $('#deleteBtn').addEventListener('click', async () => {
   if (!h || !h.id) return;
   const ok = await T.confirm({
     title: 'Delete this boarding house?',
-    text: '“' + h.name + '” will be removed from the map, along with its views. This can’t be undone.',
+    text: '“' + h.name + '” will be removed from the map, along with its views. This cannot be undone.',
     ok: 'Delete', danger: true
   });
   if (!ok) return;
@@ -443,7 +443,7 @@ $('#deleteBtn').addEventListener('click', async () => {
     state.reviews.delete(h.id);
     closeDrawer(editorDrawer, true);
     render();
-    toast('Deleted ' + h.name);
+    toast(h.name + ' has been deleted.');
   } catch (err) {
     toast(fsMessage(err));
   } finally {
@@ -488,7 +488,7 @@ function renderReviews() {
   const list = (state.reviews.get(h.id) || []).slice().sort(newestFirst);
   const body = $('#reviewsBody');
   if (!list.length) {
-    body.innerHTML = '<p class="rvp-empty">No reviews yet. When students review this boarding house, you can reply to them here.</p>';
+    body.innerHTML = '<p class="rvp-empty">There are no reviews yet. When students review this boarding house, you can reply to them here.</p>';
     return;
   }
   const s = T.summarize(list);
@@ -534,7 +534,7 @@ async function saveReply(r, text, btn) {
     r.replyAt = text ? new Date() : null;
     state.editingReplies.delete(r.id);
     rerenderReview(r);
-    toast(text ? 'Reply posted' : 'Reply removed');
+    toast(text ? 'Your reply has been posted.' : 'Your reply has been removed.');
   } catch (err) {
     toast(fsMessage(err));
     if (btn) setBusy(btn, false);
@@ -550,7 +550,7 @@ $('#reviewsBody').addEventListener('click', (e) => {
   if (btn.dataset.act === 'cancel-reply') { state.editingReplies.delete(r.id); rerenderReview(r); }
   if (btn.dataset.act === 'del-reply') {
     T.confirm({
-      title: 'Remove your reply?', text: 'Students will no longer see your reply to this review.', ok: 'Remove', danger: true
+      title: 'Remove your reply?', text: 'Your reply will no longer be visible to students.', ok: 'Remove', danger: true
     }).then((ok) => { if (ok) saveReply(r, '', null); });
   }
 });
@@ -562,7 +562,7 @@ $('#reviewsBody').addEventListener('submit', (e) => {
   const r = findReview(f.dataset.review);
   const text = f.querySelector('textarea').value.trim();
   if (!r) return;
-  if (!text) { toast('Write a reply first'); return; }
+  if (!text) { toast('Please write a reply first.'); return; }
   saveReply(r, text, f.querySelector('[type="submit"]'));
 });
 
@@ -572,14 +572,14 @@ const MAX_DATA = 900000; // characters, so each file stays under Firestore's 1 M
 const DOC_TYPES = {
   permit: 'Business or Mayor’s permit',
   registration: 'DTI or SEC registration',
-  bill: 'Water or electricity bill',
-  other: 'Other proof'
+  bill: 'Utility bill',
+  other: 'Other document'
 };
 const VERIFY_COPY = {
-  none: ['Verify your account', 'Your boarding houses show on the map once a TAGBH verifier confirms your business. You only do this once.', 'Verify my account', 'shield'],
-  pending: ['Waiting for verification', 'A verifier is checking what you sent. Your boarding houses go on the map once you’re verified.', 'Edit what you sent', 'clock'],
-  hold: ['More information needed', 'A verifier needs more from you before they can verify your account.', 'Update and send again', 'alert'],
-  rejected: ['Not verified', 'Your proof wasn’t accepted. You can send new documents.', 'Send again', 'alert']
+  none: ['Verify your account', 'Your boarding houses will be published once a TAGBH verifier confirms your business. Verification is required only once.', 'Start verification', 'shield'],
+  pending: ['Verification in progress', 'Your documents are being reviewed. Your boarding houses will be published once your account is verified.', 'View submission', 'clock'],
+  hold: ['Additional information required', 'Your verification request is on hold. Please review the note below and update your submission.', 'Update submission', 'alert'],
+  rejected: ['Verification declined', 'Your verification request was declined. Please review the note below. You may submit new documents at any time.', 'Submit new documents', 'alert']
 };
 const vf = { files: [], removed: [] };
 const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
@@ -592,7 +592,7 @@ function renderVerify() {
   const copy = VERIFY_COPY[status];
   if (!copy) { card.hidden = true; return; }
   const note = v && v.note && (status === 'hold' || status === 'rejected')
-    ? '<p class="verify-card__note"><b>Note from the verifier:</b> ' + esc(v.note) + '</p>' : '';
+    ? '<p class="verify-card__note"><b>Note from TAGBH:</b> ' + esc(v.note) + '</p>' : '';
   card.className = 'verify-card verify-card--' + status;
   card.innerHTML =
     '<span class="verify-card__icon">' + icon(copy[3]) + '</span>' +
@@ -607,7 +607,7 @@ $('#verifyCard').addEventListener('click', (e) => {
 
 async function openVerify() {
   const v = state.verification;
-  $('#verifyTitle').textContent = v ? 'Update your proof' : 'Verify your account';
+  $('#verifyTitle').textContent = v ? 'Update your submission' : 'Verify your account';
   $('#vfBizName').value = (v && v.businessName) || '';
   $('#vfRegNo').value = (v && v.regNumber) || '';
   $('#err-files').textContent = '';
@@ -697,12 +697,12 @@ async function readProof(file) {
   let data;
   if (isPdf) {
     data = (await readAsDataURL(file)).replace(/^data:[^,]*,/, 'data:application/pdf;base64,');
-    if (data.length > MAX_DATA) throw new Error('“' + file.name + '” is too big. Send a photo or screenshot of it instead.');
+    if (data.length > MAX_DATA) throw new Error('“' + file.name + '” is too large. Please upload a photo or screenshot of it instead.');
   } else if (/^image\//.test(file.type)) {
     data = await shrinkImage(file);
-    if (!data) throw new Error('Couldn’t open “' + file.name + '”. Try a JPG or PNG photo.');
+    if (!data) throw new Error('“' + file.name + '” could not be opened. Please upload a JPG or PNG image.');
   } else {
-    throw new Error('“' + file.name + '” isn’t a photo or PDF.');
+    throw new Error('“' + file.name + '” is not a supported file. Please upload a photo or a PDF.');
   }
   return {
     id: null, saved: false, type: guessType(file.name), name: file.name.slice(0, 80),
@@ -716,7 +716,7 @@ $('#vfInput').addEventListener('change', async (e) => {
   $('#err-files').textContent = '';
   $('#vfAdd').classList.add('is-busy');
   for (const file of files) {
-    if (vf.files.length >= MAX_FILES) { $('#err-files').textContent = 'You can send up to ' + MAX_FILES + ' documents.'; break; }
+    if (vf.files.length >= MAX_FILES) { $('#err-files').textContent = 'You can submit up to ' + MAX_FILES + ' documents.'; break; }
     try {
       vf.files.push(await readProof(file));
     } catch (err) {
@@ -744,7 +744,7 @@ $('#vfFiles').addEventListener('change', (e) => {
 
 $('#verifyForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!vf.files.length) { $('#err-files').textContent = 'Add at least one document.'; return; }
+  if (!vf.files.length) { $('#err-files').textContent = 'Please add at least one document.'; return; }
   const btn = $('#vfSubmit');
   const uid = state.user.uid;
   setBusy(btn, true, 'Sending…');
@@ -772,7 +772,7 @@ $('#verifyForm').addEventListener('submit', async (e) => {
     state.verification = Object.assign({}, state.verification, info, { submittedAt: new Date() });
     closeDrawer(verifyDrawer, true);
     render();
-    toast('Sent. A verifier will check your documents soon.');
+    toast('Your documents have been submitted for review.');
   } catch (err) {
     toast(fsMessage(err));
   } finally {

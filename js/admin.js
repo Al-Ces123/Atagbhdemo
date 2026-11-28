@@ -57,27 +57,27 @@ function authMessage(err) {
     case 'auth/invalid-credential':
     case 'auth/invalid-login-credentials':
     case 'auth/wrong-password':
-    case 'auth/user-not-found': return 'Wrong email or password.';
-    case 'auth/invalid-email': return 'Enter a valid email address.';
-    case 'auth/too-many-requests': return 'Too many tries. Wait a minute, then try again.';
-    case 'auth/network-request-failed': return 'No internet connection.';
-    case 'auth/operation-not-allowed': return 'Turn on Email/Password sign-in in Firebase Authentication.';
-    default: return 'Couldn’t sign in. ' + ((err && err.message) || '');
+    case 'auth/user-not-found': return 'The email address or password is incorrect.';
+    case 'auth/invalid-email': return 'Please enter a valid email address.';
+    case 'auth/too-many-requests': return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/network-request-failed': return 'Unable to connect. Please check your internet connection.';
+    case 'auth/operation-not-allowed': return 'Email and password sign-in is not enabled in Firebase Authentication.';
+    default: return 'Unable to log in. Please try again.';
   }
 }
 
 function fsMessage(err) {
   switch (err && err.code) {
-    case 'permission-denied': return 'Firebase blocked this. Make sure your email is in the Firestore rules.';
-    case 'unavailable': return 'Can’t reach Firebase. Check your internet connection.';
+    case 'permission-denied': return 'You don’t have permission to do this. Make sure your email address is listed as an administrator in the Firestore rules.';
+    case 'unavailable': return 'Unable to reach the server. Please check your internet connection.';
     case 'not-found': return 'Firestore database not found. Create it in the Firebase console.';
-    default: return 'Something went wrong: ' + ((err && err.message) || err);
+    default: return 'Something went wrong. Please try again. (' + ((err && err.message) || err) + ')';
   }
 }
 
 async function confirmDiscard() {
   return !hf.isDirty() || T.confirm({
-    title: 'Discard changes?', text: 'Your unsaved changes will be lost.', ok: 'Discard', danger: true, icon: 'alert'
+    title: 'Discard changes?', text: 'Any changes you have not saved will be lost.', ok: 'Discard', danger: true, icon: 'alert'
   });
 }
 
@@ -108,9 +108,9 @@ function initAuth() {
     const email = $('#loginEmail').value.trim();
     const password = $('#loginPassword').value;
     const errEl = $('#loginError');
-    if (!email || !password) { errEl.textContent = 'Enter your email and password.'; return; }
+    if (!email || !password) { errEl.textContent = 'Please enter your email address and password.'; return; }
     errEl.textContent = '';
-    setBusy($('#loginBtn'), true, 'Signing in…');
+    setBusy($('#loginBtn'), true, 'Logging in…');
     try {
       await signInWithEmailAndPassword(auth, email, password);
       $('#loginPassword').value = '';
@@ -123,17 +123,17 @@ function initAuth() {
 
   $('#signOutBtn').addEventListener('click', async () => {
     const ok = await T.confirm({
-      title: 'Sign out?',
+      title: 'Log out?',
       text: hf.isDirty()
-        ? 'You have unsaved changes. They will be lost if you sign out.'
-        : 'You’ll need your email and password to sign back in.',
-      ok: 'Sign out', icon: 'logout'
+        ? 'You have unsaved changes. They will be lost if you log out.'
+        : 'You will need to log in again to manage TAGBH.',
+      ok: 'Log out', icon: 'logout'
     });
     if (!ok) return;
     hf.markClean();
     closeEditor();
     await signOut(auth);
-    toast('Signed out');
+    toast('You have been logged out.');
   });
 }
 
@@ -185,7 +185,7 @@ async function moveOwnerEmails(owners) {
       await batch.commit();
     }
     old.forEach((h) => { delete h.oldOwnerField; });
-    toast('Landlord emails are now hidden from the public');
+    toast('Landlord email addresses are now private.');
   } catch (err) {
     console.warn('TAGBH: landlord emails not moved yet.', err);
   }
@@ -203,7 +203,7 @@ function renderList() {
   const filter = $('#listFilter').value;
   const pendingCount = state.houses.filter((h) => statusOf(h) === 'pending').length;
   $('#listFilter').querySelector('[value="pending"]').textContent =
-    'Waiting for approval' + (pendingCount ? ' (' + pendingCount + ')' : '');
+    'Pending approval' + (pendingCount ? ' (' + pendingCount + ')' : '');
 
   const list = state.houses.filter((h) => matchesFilter(h, filter) &&
     (!q || norm(h.name + ' ' + h.address + ' ' + h.barangay + ' ' + (h.ownerEmail || '')).indexOf(q) > -1));
@@ -211,17 +211,17 @@ function renderList() {
   $('#listCount').textContent = list.length + ' of ' + state.houses.length;
   const ul = $('#houseList');
 
-  if (!state.houses.length) { ul.innerHTML = '<li class="list-empty">No boarding houses yet.</li>'; return; }
-  if (!list.length) { ul.innerHTML = '<li class="list-empty">No matches.</li>'; return; }
+  if (!state.houses.length) { ul.innerHTML = '<li class="list-empty">There are no boarding houses yet.</li>'; return; }
+  if (!list.length) { ul.innerHTML = '<li class="list-empty">No results found.</li>'; return; }
 
   const activeId = state.current && state.current.id;
   ul.innerHTML = list.map((h) => {
     const tags = [];
-    if (statusOf(h) === 'pending') tags.push('<span class="tag tag--dark">Waiting for approval</span>');
+    if (statusOf(h) === 'pending') tags.push('<span class="tag tag--dark">Pending approval</span>');
     if (statusOf(h) === 'rejected') tags.push('<span class="tag tag--missing">Not approved</span>');
     if (h.price != null) tags.push('<span class="tag">' + peso(h.price) + '</span>');
     if (h.rooms != null) tags.push('<span class="tag">' + h.rooms + (h.rooms === 1 ? ' room' : ' rooms') + '</span>');
-    if (isIncomplete(h)) tags.push('<span class="tag tag--missing">Missing info</span>');
+    if (isIncomplete(h)) tags.push('<span class="tag tag--missing">Incomplete</span>');
     return '<li><button type="button" class="house-item' + (h.id === activeId ? ' is-active' : '') + '" data-id="' + esc(h.id) + '">' +
       '<span class="house-item__name">' + esc(h.name) + '</span>' +
       '<span class="house-item__addr">' + esc(h.address) + ' · ' + esc(h.barangay) + '</span>' +
@@ -238,7 +238,7 @@ function refreshEditorChrome() {
   $('#deleteBtn').hidden = state.isNew;
   $('#discardBtn').textContent = state.isNew ? 'Cancel' : 'Discard changes';
   $('#approveBar').hidden = state.isNew || statusOf(h) !== 'pending';
-  $('#editorUpdated').textContent = h.updated ? 'Last updated ' + h.updated : 'Not updated yet';
+  $('#editorUpdated').textContent = h.updated ? 'Last updated ' + h.updated : 'Not yet updated';
 }
 
 async function openEditor(h) {
@@ -290,7 +290,7 @@ async function save(e) {
   const { data, errors } = hf.read();
   hf.showErrors(errors);
   if (Object.keys(errors).length) {
-    toast('Check the highlighted fields');
+    toast('Please review the highlighted fields.');
     hf.focusFirstError(errors);
     return;
   }
@@ -326,10 +326,10 @@ async function save(e) {
     $('#importBanner').hidden = true;
     renderList();
 
-    if (wasNew) toast('Boarding house added');
-    else if (before !== 'approved' && statusOf(saved) === 'approved') toast('Approved. It now shows on the map.');
-    else if (before !== 'rejected' && statusOf(saved) === 'rejected') toast('Marked as not approved');
-    else toast('Changes saved');
+    if (wasNew) toast('The boarding house has been added.');
+    else if (before !== 'approved' && statusOf(saved) === 'approved') toast('The listing has been approved and published.');
+    else if (before !== 'rejected' && statusOf(saved) === 'rejected') toast('The listing has been marked as not approved.');
+    else toast('Your changes have been saved.');
   } catch (err) {
     toast(fsMessage(err));
   } finally {
@@ -347,7 +347,7 @@ async function removeCurrent() {
   if (!h || !h.id) return;
   const ok = await T.confirm({
     title: 'Delete this boarding house?',
-    text: '“' + h.name + '” will be removed from the map for everyone. This can’t be undone.',
+    text: '“' + h.name + '” will be permanently removed from the map. This cannot be undone.',
     ok: 'Delete', danger: true
   });
   if (!ok) return;
@@ -361,7 +361,7 @@ async function removeCurrent() {
     state.houses = state.houses.filter((x) => x.id !== h.id);
     hf.markClean();
     closeEditor();
-    toast('Deleted ' + h.name);
+    toast(h.name + ' has been deleted.');
   } catch (err) {
     toast(fsMessage(err));
   } finally {
@@ -374,7 +374,7 @@ async function importStarterData() {
   if (!src.length) { toast('js/data.js has no boarding houses to import'); return; }
   const ok = await T.confirm({
     title: 'Import boarding houses?',
-    text: 'This adds ' + src.length + ' boarding houses from js/data.js to Firebase.',
+    text: src.length + ' boarding houses from js/data.js will be added to Firebase.',
     ok: 'Import', icon: 'plus'
   });
   if (!ok) return;
@@ -392,7 +392,7 @@ async function importStarterData() {
       });
       await batch.commit();
     }
-    toast('Imported ' + src.length + ' boarding houses');
+    toast(src.length + ' boarding houses have been imported.');
     await loadHouses();
   } catch (err) {
     toast(fsMessage(err));
@@ -422,7 +422,7 @@ $('#approveBtn').addEventListener('click', () => setStatusAndSave('approved'));
 $('#rejectBtn').addEventListener('click', async () => {
   const ok = await T.confirm({
     title: 'Reject this listing?',
-    text: 'It stays hidden from the map, and the landlord sees it as not approved.',
+    text: 'The listing will remain hidden from the map, and the landlord will see it as not approved.',
     ok: 'Reject', danger: true, icon: 'alert'
   });
   if (ok) setStatusAndSave('rejected');
@@ -430,10 +430,10 @@ $('#rejectBtn').addEventListener('click', async () => {
 $('#deleteBtn').addEventListener('click', removeCurrent);
 $('#discardBtn').addEventListener('click', async () => {
   if (state.isNew) { if (await confirmDiscard()) { hf.markClean(); closeEditor(); } return; }
-  if (!hf.isDirty()) { toast('No changes to discard'); return; }
+  if (!hf.isDirty()) { toast('There are no changes to discard.'); return; }
   hf.fill(state.current);
   hf.setupMap();
-  toast('Changes discarded');
+  toast('Your changes have been discarded.');
 });
 $('#backBtn').addEventListener('click', async () => {
   if (!(await confirmDiscard())) return;

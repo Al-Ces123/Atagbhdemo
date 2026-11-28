@@ -23,10 +23,9 @@
 .search-input .icon { width: 17px; height: 17px; color: var(--gray-400); }
 .search-input input { flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; background: none; font: inherit; font-size: 15px; }
 
-.vtabs { display: flex; gap: 6px; padding: 0 16px 12px; overflow-x: auto; scrollbar-width: none; }
-.vtabs::-webkit-scrollbar { display: none; }
+.vtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 16px 12px; }
 .vtab {
-  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 34px; padding: 0 12px; border-radius: var(--pill);
   border: 1px solid var(--gray-200); background: var(--white);
   font-size: 13px; font-weight: 600; color: var(--gray-600);
@@ -170,3 +169,6 @@
   .docs { grid-template-columns: 1fr 1fr; }
 }
 .loading-line { padding: 18px 0; text-align: center; }
+.list-more { padding: 8px 4px 4px; text-align: center; }
+.list-note { padding: 14px 12px 4px; font-size: 12.5px; line-height: 1.5; color: var(--gray-500); text-align: center; }
+

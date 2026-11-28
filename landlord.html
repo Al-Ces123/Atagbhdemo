@@ -25,7 +25,7 @@
     <div class="app-header__right">
       <div class="app-header__right" id="userBox" hidden>
         <span class="app-user" id="userEmail"></span>
-        <button class="btn btn--outline btn--sm" id="signOutBtn" type="button">Sign out</button>
+        <button class="btn btn--outline btn--sm" id="signOutBtn" type="button">Log out</button>
       </div>
       <button class="burger" id="burger" type="button" aria-label="Open menu" aria-controls="menu" aria-expanded="false">
         <span></span><span></span><span></span>
@@ -43,15 +43,15 @@
     <section class="view view--center" id="setupView" hidden>
       <div class="card">
         <h1>Coming soon</h1>
-        <p class="muted">Landlord accounts aren’t available yet. The site owner needs to connect Firebase in <code>js/config.js</code>.</p>
+        <p class="muted">Landlord accounts are not available yet. The site administrator needs to connect Firebase in <code>js/config.js</code>.</p>
       </div>
     </section>
 
     <!-- Not a landlord account -->
     <section class="view view--center" id="studentView" hidden>
       <div class="card">
-        <h1>This isn’t a landlord account</h1>
-        <p class="muted">To list a boarding house, log out and sign up as a landlord with a different email.</p>
+        <h1>Landlord account required</h1>
+        <p class="muted">This page is for landlord accounts. To list a boarding house, log out and register as a landlord using a different email address.</p>
         <a class="btn btn--dark btn--block" href="index.html">Go to the map</a>
         <button class="link-btn" type="button" id="studentOut">Log out</button>
       </div>
@@ -60,10 +60,10 @@
     <!-- Confirm email -->
     <section class="view view--center" id="verifyView" hidden>
       <div class="card">
-        <h1>Check your email</h1>
-        <p class="muted">We sent a confirmation link to <b id="verifyEmail"></b>. Open it, then come back and press Continue. Check your spam folder if you can’t find it.</p>
+        <h1>Confirm your email address</h1>
+        <p class="muted">We sent a confirmation link to <b id="verifyEmail"></b>. Please open the link, then return here and select Continue. If you do not see the email, check your spam folder.</p>
         <button class="btn btn--dark btn--block" type="button" id="verifyContinue">Continue</button>
-        <button class="link-btn" type="button" id="verifyResend">Send the link again</button>
+        <button class="link-btn" type="button" id="verifyResend">Resend confirmation link</button>
       </div>
     </section>
 
@@ -102,7 +102,7 @@
           </button>
         </div>
 
-        <p class="notice" id="newNotice" hidden>New boarding houses show on the map once your account is verified.</p>
+        <p class="notice" id="newNotice" hidden>New boarding houses are published once your account is verified.</p>
 
         <section class="section">
           <h2 class="section__title">Basic info</h2>
@@ -149,7 +149,7 @@
               <small class="field__error" id="err-price"></small>
             </label>
             <label class="field">
-              <span class="field__label">Who can stay</span>
+              <span class="field__label">Accepted tenants</span>
               <select class="input" id="fGender">
                 <option value="">Not set</option>
                 <option value="Female only">Female only</option>
@@ -171,7 +171,7 @@
             <div class="place-search__row">
               <label class="place-search__field">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input id="fPlace" type="search" placeholder="Search a street, landmark or barangay" autocomplete="off" enterkeyhint="search" aria-label="Search for a place">
+                <input id="fPlace" type="search" placeholder="Search for a street, landmark or barangay" autocomplete="off" enterkeyhint="search" aria-label="Search for a place">
               </label>
               <button class="btn btn--dark place-search__go" type="button" id="placeBtn">Search</button>
               <button class="icon-btn place-search__me" type="button" id="placeMe" aria-label="Use my current location" title="Use my current location">
@@ -181,7 +181,7 @@
             <ul class="place-results" id="placeResults" hidden></ul>
           </div>
           <div class="mini-map" id="miniMap" aria-label="Drag the pin to set the location"></div>
-          <p class="hint">Search for the street or a landmark, then drag the pin to the exact spot.</p>
+          <p class="hint">Search for the street or a nearby landmark, then drag the pin to the exact location.</p>
           <div class="grid-2">
             <label class="field">
               <span class="field__label">Latitude</span>
@@ -244,12 +244,12 @@
 
         <section class="section">
           <h2 class="section__title">Documents</h2>
-          <p class="hint">Send at least one: a business or Mayor’s permit, a DTI or SEC registration, or a water or electricity bill for the boarding house’s address. Photos or PDFs.</p>
+          <p class="hint">Submit at least one of the following: a business or Mayor’s permit, a DTI or SEC registration, or a utility bill showing the boarding house’s address. Photos and PDF files are accepted.</p>
           <div class="vf-files" id="vfFiles"></div>
           <label class="vf-add" id="vfAdd">
             <input type="file" id="vfInput" accept="image/*,application/pdf" multiple>
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
-            <span>Add a photo or PDF</span>
+            <span>Upload a photo or PDF</span>
           </label>
           <small class="field__error field__error--block" id="err-files"></small>
         </section>
@@ -268,12 +268,12 @@
           </div>
         </section>
 
-        <p class="vf-privacy">Only TAGBH can see your documents. They’re deleted once your account is checked.</p>
+        <p class="vf-privacy">Your documents are visible only to TAGBH and are deleted once your account has been reviewed.</p>
 
         <div class="editor__actions">
           <span class="spacer"></span>
           <button class="btn btn--outline" type="button" data-drawer-close>Cancel</button>
-          <button class="btn btn--dark btn--save" id="vfSubmit" type="submit">Send for verification</button>
+          <button class="btn btn--dark btn--save" id="vfSubmit" type="submit">Submit for verification</button>
         </div>
       </form>
     </section>
@@ -286,7 +286,7 @@
     setTimeout(function () {
       if (window.TAGBH_LANDLORD_READY) return;
       document.getElementById('loadingBox').innerHTML =
-        '<p class="muted">Couldn’t load this page. Check your internet connection, and open it through a local server or your live site, not by double-clicking the file.</p>';
+        '<p class="muted">This page could not be loaded. Please check your internet connection and open the page through your website or a local server.</p>';
     }, 8000);
   </script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

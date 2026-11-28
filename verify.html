@@ -26,7 +26,7 @@
       <div class="app-header__right" id="userBox" hidden>
         <span class="app-user" id="userEmail"></span>
         <button class="btn btn--outline btn--sm" id="verifiersBtn" type="button" hidden>Verifiers</button>
-        <button class="btn btn--outline btn--sm" id="signOutBtn" type="button">Sign out</button>
+        <button class="btn btn--outline btn--sm" id="signOutBtn" type="button">Log out</button>
       </div>
       <button class="burger" id="burger" type="button" aria-label="Open menu" aria-controls="menu" aria-expanded="false">
         <span></span><span></span><span></span>
@@ -42,23 +42,23 @@
     <section class="view view--center" id="setupView" hidden>
       <div class="card">
         <h1>Coming soon</h1>
-        <p class="muted">The site owner needs to connect Firebase in <code>js/config.js</code>.</p>
+        <p class="muted">This page is not available yet. The site administrator needs to connect Firebase in <code>js/config.js</code>.</p>
       </div>
     </section>
 
     <section class="view view--center" id="deniedView" hidden>
       <div class="card">
         <h1>For verifiers only</h1>
-        <p class="muted">This page is for TAGBH verifiers. Ask the admin to add your email if you should have access.</p>
+        <p class="muted">This page is available to TAGBH verifiers only. If you need access, please contact the administrator.</p>
         <a class="btn btn--dark btn--block" href="index.html">Go to the map</a>
-        <button class="link-btn" type="button" id="deniedOut">Sign out</button>
+        <button class="link-btn" type="button" id="deniedOut">Log out</button>
       </div>
     </section>
 
     <section class="view view--center" id="confirmView" hidden>
       <div class="card">
-        <h1>Confirm your email</h1>
-        <p class="muted">Open the confirmation link we sent to <b id="confirmEmail"></b>, then reload this page.</p>
+        <h1>Confirm your email address</h1>
+        <p class="muted">Please open the confirmation link sent to <b id="confirmEmail"></b>, then reload this page.</p>
         <button class="btn btn--dark btn--block" type="button" id="confirmReload">Reload</button>
       </div>
     </section>
@@ -68,11 +68,11 @@
         <div class="list-pane__top">
           <label class="search-input">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input type="search" id="listSearch" placeholder="Search name or email" autocomplete="off" aria-label="Search landlords">
+            <input type="search" id="listSearch" placeholder="Search by name or email" autocomplete="off" aria-label="Search landlords">
           </label>
         </div>
         <div class="vtabs" role="tablist" aria-label="Show">
-          <button class="vtab is-active" type="button" role="tab" aria-selected="true" data-status="pending">Waiting <span data-count="pending"></span></button>
+          <button class="vtab is-active" type="button" role="tab" aria-selected="true" data-status="pending">Pending <span data-count="pending"></span></button>
           <button class="vtab" type="button" role="tab" aria-selected="false" data-status="hold">On hold <span data-count="hold"></span></button>
           <button class="vtab" type="button" role="tab" aria-selected="false" data-status="verified">Verified <span data-count="verified"></span></button>
           <button class="vtab" type="button" role="tab" aria-selected="false" data-status="rejected">Rejected <span data-count="rejected"></span></button>
@@ -82,7 +82,7 @@
 
       <section class="detail-pane" id="detailPane">
         <div class="detail-empty" id="detailEmpty">
-          <p>Choose a landlord to check their proof.</p>
+          <p>Select a request to review it.</p>
         </div>
         <div id="detail" hidden></div>
       </section>
@@ -109,7 +109,7 @@
             <button class="btn btn--dark" type="submit" id="verifierAddBtn">Add</button>
           </form>
           <small class="field__error field__error--block" id="verifierError"></small>
-          <p class="hint">They log in on the Log in page with this email, or sign up with it first, and they’re taken to this page.</p>
+          <p class="hint">Verifiers log in on the Log in page with this email address and are taken directly to this page. If they do not have an account yet, they should sign up with this email address first.</p>
         </section>
         <ul class="vr-list" id="verifierList"></ul>
       </div>
@@ -123,7 +123,7 @@
     setTimeout(function () {
       if (window.TAGBH_VERIFY_READY) return;
       document.getElementById('loadingBox').innerHTML =
-        '<p class="muted">Couldn’t load this page. Check your internet connection, and open it through a local server or your live site, not by double-clicking the file.</p>';
+        '<p class="muted">This page could not be loaded. Please check your internet connection and open the page through your website or a local server.</p>';
     }, 8000);
   </script>
   <script src="js/config.js"></script>

@@ -53,22 +53,22 @@ function authMessage(err) {
     case 'auth/invalid-credential':
     case 'auth/invalid-login-credentials':
     case 'auth/wrong-password':
-    case 'auth/user-not-found': return 'Wrong email or password.';
-    case 'auth/email-already-in-use': return 'There’s already an account with this email. Log in instead.';
-    case 'auth/weak-password': return 'Use a password with at least 6 characters.';
-    case 'auth/invalid-email': return 'Enter a valid email address.';
-    case 'auth/too-many-requests': return 'Too many tries. Wait a minute, then try again.';
-    case 'auth/network-request-failed': return 'No internet connection.';
-    case 'auth/popup-blocked': return 'Your browser blocked the Google window. Allow pop-ups for this site and try again.';
-    case 'auth/unauthorized-domain': return 'Google sign-in isn’t set up for this website address yet.';
-    case 'auth/operation-not-allowed': return 'This sign-in method isn’t turned on yet.';
-    case 'auth/account-exists-with-different-credential': return 'This email already has an account. Log in with your email and password.';
-    default: return 'Something went wrong. ' + ((err && err.message) || '');
+    case 'auth/user-not-found': return 'The email address or password is incorrect.';
+    case 'auth/email-already-in-use': return 'An account with this email address already exists. Please log in instead.';
+    case 'auth/weak-password': return 'Your password must be at least 6 characters long.';
+    case 'auth/invalid-email': return 'Please enter a valid email address.';
+    case 'auth/too-many-requests': return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/network-request-failed': return 'Unable to connect. Please check your internet connection.';
+    case 'auth/popup-blocked': return 'Your browser blocked the Google sign-in window. Please allow pop-ups for this site and try again.';
+    case 'auth/unauthorized-domain': return 'Google sign-in is not yet available on this website address.';
+    case 'auth/operation-not-allowed': return 'This sign-in method is not available yet.';
+    case 'auth/account-exists-with-different-credential': return 'An account with this email address already exists. Please log in with your email address and password.';
+    default: return 'Something went wrong. Please try again.';
   }
 }
 
-const SAVE_FAILED = 'Couldn’t save your account. Check your internet connection and try again.';
-const CHECK_FAILED = 'Couldn’t check your account. Check your internet connection and try again.';
+const SAVE_FAILED = 'We were unable to save your account. Please check your internet connection and try again.';
+const CHECK_FAILED = 'We were unable to load your account. Please check your internet connection and try again.';
 
 // Students go back to the review, the previous page, or the map. Everyone else goes to their own page.
 function destination(role) {
@@ -219,8 +219,8 @@ export function initAuthPage(mode) {
     if (isSignup && chosenRole && ROLES.includes(role) && role !== chosenRole) {
       await signOut(auth);
       fail(role === 'student'
-        ? 'This is already a student account. Use a different email to sign up as a landlord.'
-        : 'This is already a landlord account. Use a different email to sign up as a student.');
+        ? 'This email address is already registered as a student account. Please use a different email address to register as a landlord.'
+        : 'This email address is already registered as a landlord account. Please use a different email address to register as a student.');
       return;
     }
     proceed(user, role);
@@ -243,7 +243,7 @@ export function initAuthPage(mode) {
     $('#signedInName').textContent = user.displayName || user.email;
     $('#signedInEmail').textContent = user.email || '';
     $('#signedInGo').textContent = {
-      landlord: 'Go to your boarding houses', verifier: 'Go to the Verify page', admin: 'Go to the admin page'
+      landlord: 'Go to my boarding houses', verifier: 'Go to verification requests', admin: 'Go to the admin page'
     }[role] || 'Go to the map';
     show('signedInView');
   });
@@ -321,7 +321,7 @@ export function initAuthPage(mode) {
       const email = $('#email').value.trim();
       const password = $('#password').value;
       const errEl = $('#formError');
-      if (!email || !password) { errEl.textContent = 'Enter your email and password.'; return; }
+      if (!email || !password) { errEl.textContent = 'Please enter your email address and password.'; return; }
       errEl.textContent = '';
       setBusy($('#submitBtn'), true, 'Logging in…');
       try {
@@ -336,11 +336,11 @@ export function initAuthPage(mode) {
 
     $('#forgotBtn').addEventListener('click', async () => {
       const email = $('#email').value.trim();
-      if (!EMAIL_RE.test(email)) { $('#formError').textContent = 'Type your email above first.'; $('#email').focus(); return; }
+      if (!EMAIL_RE.test(email)) { $('#formError').textContent = 'Please enter your email address above first.'; $('#email').focus(); return; }
       try {
         await sendPasswordResetEmail(auth, email);
         $('#formError').textContent = '';
-        toast('Password reset link sent to ' + email);
+        toast('A password reset link has been sent to ' + email + '.');
       } catch (err) {
         $('#formError').textContent = authMessage(err);
       }
@@ -359,10 +359,10 @@ export function initAuthPage(mode) {
       const email = $('#email').value.trim();
       const password = $('#password').value;
       const errEl = $('#formError');
-      if (!firstName || !lastName) { errEl.textContent = 'Enter your first and last name.'; return; }
-      if (phone && !/^[0-9+()\-\s]{7,20}$/.test(phone)) { errEl.textContent = 'Use numbers only for your contact number.'; return; }
-      if (!EMAIL_RE.test(email)) { errEl.textContent = 'Enter a valid email address.'; return; }
-      if (password.length < 6) { errEl.textContent = 'Use a password with at least 6 characters.'; return; }
+      if (!firstName || !lastName) { errEl.textContent = 'Please enter your first and last name.'; return; }
+      if (phone && !/^[0-9+()\-\s]{7,20}$/.test(phone)) { errEl.textContent = 'Please enter a valid contact number using digits only.'; return; }
+      if (!EMAIL_RE.test(email)) { errEl.textContent = 'Please enter a valid email address.'; return; }
+      if (password.length < 6) { errEl.textContent = 'Your password must be at least 6 characters long.'; return; }
       errEl.textContent = '';
       setBusy($('#submitBtn'), true, 'Creating account…');
       try {
@@ -398,7 +398,7 @@ export function initAuthPage(mode) {
         await user.getIdToken(true); // so the database sees the confirmed email
         await afterSignIn(user, null, toast);
       } else {
-        toast('Your email isn’t confirmed yet. Open the link we sent, then try again.');
+        toast('Your email address has not been confirmed yet. Please open the link we sent you, then try again.');
       }
     } catch (err) {
       toast(authMessage(err));
@@ -411,7 +411,7 @@ export function initAuthPage(mode) {
     if (!auth.currentUser) return;
     try {
       await sendEmailVerification(auth.currentUser);
-      toast('Link sent again to ' + auth.currentUser.email);
+      toast('A new confirmation link has been sent to ' + auth.currentUser.email + '.');
     } catch (err) {
       toast(authMessage(err));
     }
@@ -425,7 +425,7 @@ export function initAuthPage(mode) {
   // Already logged in
   $('#signedInGo').addEventListener('click', () => goOn(signedInRole));
   $('#signedInOut').addEventListener('click', async () => {
-    const ok = await window.TAGBH.confirm({ title: 'Log out?', text: 'You can log back in anytime.', ok: 'Log out', icon: 'logout' });
+    const ok = await window.TAGBH.confirm({ title: 'Log out?', text: 'You will need to log in again to write reviews or manage your account.', ok: 'Log out', icon: 'logout' });
     if (!ok) return;
     await signOut(auth);
     showStart();

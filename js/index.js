@@ -3,7 +3,7 @@
 
   if (!window.L || !L.markerClusterGroup) {
     document.body.insertAdjacentHTML('beforeend',
-      '<p class="map-error">The map couldn’t load. Check your internet connection and refresh the page.</p>');
+      '<p class="map-error">The map could not be loaded. Please check your internet connection and refresh the page.</p>');
     return;
   }
 
@@ -209,9 +209,9 @@
 
     if (u) {
       map.flyToBounds(L.latLng(u.lat, u.lng).toBounds(RADIUS_M * 2), Object.assign({ duration: mqReduce.matches ? 0 : 0.9 }, fitPadding()));
-      toast(plural(visible.length, 'boarding house') + ' within ' + RADIUS_M + ' m of ' + u.short);
+      toast(plural(visible.length, 'boarding house') + ' within ' + RADIUS_M + ' m of ' + u.short + '.');
     } else {
-      toast('Showing all ' + plural(visible.length, 'boarding house'));
+      toast('Showing all ' + plural(visible.length, 'boarding house') + '.');
     }
     refreshDetails();
   }
@@ -219,9 +219,9 @@
   function setBudget(b) {
     state.budget = b;
     const visible = applyFilters();
-    if (b.min == null) toast('Showing all budgets');
-    else if (!visible.length) toast('No rent prices listed in this range yet');
-    else toast(plural(visible.length, 'boarding house') + ' in ' + b.label);
+    if (b.min == null) toast('Showing all price ranges.');
+    else if (!visible.length) toast('No boarding houses are listed in this price range yet.');
+    else toast(plural(visible.length, 'boarding house') + ' in the ' + b.label + ' range.');
   }
 
   /* ---------- Dropdowns ---------- */
@@ -383,7 +383,7 @@
               '<span class="result__addr">' + esc(h.address) + ', ' + esc(h.barangay) + '</span>' +
             '</span>' +
           '</li>').join('')
-      : '<li class="result result--empty">No boarding houses match “' + esc(raw) + '”</li>';
+      : '<li class="result result--empty">No boarding houses match “' + esc(raw) + '”.</li>';
   }
 
   function moveResult(dir) {
@@ -451,8 +451,8 @@
   function renderDetails(h) {
     const status = statusOf(h);
     const statusText = status === 'available' ? plural(h.rooms, 'room') + ' available'
-      : status === 'full' ? 'Fully occupied' : 'Availability not updated yet';
-    const notListed = '<span class="na">Not listed yet</span>';
+      : status === 'full' ? 'Fully occupied' : 'Availability not yet updated';
+    const notListed = '<span class="na">Not provided</span>';
 
     let ref = null;
     if (state.university) ref = { ll: L.latLng(state.university.lat, state.university.lng), name: state.university.short };
@@ -466,7 +466,7 @@
       ['phone', 'Contact number', h.phone ? '<a href="tel:' + esc(h.phone.replace(/[^\d+]/g, '')) + '">' + esc(h.phone) + '</a>' : notListed],
       ['message', 'Messenger', messenger],
       ['key', 'Monthly rent', h.price != null ? peso(h.price) + ' <span class="d-fact__muted">/ month</span>' : notListed],
-      ['users', 'Who can stay', h.gender ? esc(h.gender) : notListed]
+      ['users', 'Accepted tenants', h.gender ? esc(h.gender) : notListed]
     ];
     if (ref) facts.push(['route', 'Distance from ' + esc(ref.name), fmtDist(llOf(h).distanceTo(ref.ll))]);
 
@@ -524,11 +524,11 @@
   const starWord = (n) => n + ' star' + (n > 1 ? 's' : '');
   const RATE_HINT = {
     signup: (n) => 'Sign up to rate ' + starWord(n),
-    login: () => 'Confirm your email to rate',
-    setup: () => 'Finish setting up your account to rate',
-    landlord: () => 'Landlord accounts can’t write reviews',
+    login: () => 'Confirm your email address to rate',
+    setup: () => 'Complete your account setup to rate',
+    landlord: () => 'Landlord accounts cannot write reviews',
     staff: () => 'Only student accounts can write reviews',
-    own: () => 'You can’t rate your own boarding house',
+    own: () => 'You cannot rate your own boarding house',
     write: (n) => 'Rate ' + starWord(n)
   };
 
@@ -560,7 +560,7 @@
     let text = '<span class="d-rating__muted">Loading reviews…</span>';
     if (reviews === null) {
       stars = rateStars(h, 0);
-      text = '<span class="d-rating__muted">Couldn’t load reviews</span>';
+      text = '<span class="d-rating__muted">Reviews could not be loaded</span>';
     } else if (reviews) {
       const s = T.summarize(reviews);
       stars = rateStars(h, s.avg);
@@ -584,7 +584,7 @@
         T.stars(r.rating) +
       '</div>' +
       (r.comment ? '<p class="rv__text">' + esc(r.comment) + '</p>' : '') +
-      (r.reply ? '<div class="rv__reply"><span class="rv__reply-label">Reply from the owner</span><p>' + esc(r.reply) + '</p></div>' : '') +
+      (r.reply ? '<div class="rv__reply"><span class="rv__reply-label">Response from the landlord</span><p>' + esc(r.reply) + '</p></div>' : '') +
     '</li>';
   }
 
@@ -598,13 +598,13 @@
         (mine ? 'Edit your review' : 'Write a review') + '</button>';
     }
     const page = mode === 'signup' ? 'signup.html' : 'login.html';
-    const label = { signup: 'Sign up to write a review', login: 'Confirm your email to write a review', setup: 'Finish setting up your account' }[mode];
+    const label = { signup: 'Sign up to write a review', login: 'Confirm your email address to write a review', setup: 'Complete your account setup' }[mode];
     return '<a class="btn btn--light btn--block rv-cta d-anim" style="--i:0" href="' + page + '?review=' + encodeURIComponent(h.id) + '">' + label + '</a>';
   }
 
   function reviewsBody(h, reviews) {
     if (reviews === undefined) return '<div class="rv-loading"><span class="rv-spinner"></span></div>';
-    if (reviews === null) return '<p class="rv-empty">Couldn’t load reviews. Check your connection and try again.</p>';
+    if (reviews === null) return '<p class="rv-empty">Reviews could not be loaded. Please check your connection and try again.</p>';
     if (!reviews.length) return reviewCta(h, reviews) + '<p class="rv-empty d-anim">No reviews yet.</p>';
 
     const s = T.summarize(reviews);
@@ -649,7 +649,7 @@
   }
 
   /* ---------- Write / edit / delete your review ---------- */
-  const RATING_WORDS = ['Tap a star to rate', 'Terrible', 'Poor', 'Okay', 'Good', 'Great'];
+  const RATING_WORDS = ['Select a rating', 'Very poor', 'Poor', 'Average', 'Good', 'Excellent'];
   const MAX_COMMENT = 1000;
 
   function pickStars(value) {
@@ -684,7 +684,7 @@
           '<div class="rv-pick" role="radiogroup" aria-label="Your rating">' + pickStars(value) + '</div>' +
           '<p class="rv-pick__word">' + RATING_WORDS[value] + '</p>' +
           '<label class="rv-form__label" for="rvComment">Your review <span>(optional)</span></label>' +
-          '<textarea id="rvComment" maxlength="' + MAX_COMMENT + '" rows="5" placeholder="How were the rooms, the landlord, water, Wi-Fi, noise, safety?">' + esc(mine ? mine.comment || '' : '') + '</textarea>' +
+          '<textarea id="rvComment" maxlength="' + MAX_COMMENT + '" rows="5" placeholder="Share your experience with the rooms, landlord, water supply, Wi-Fi, noise level and safety.">' + esc(mine ? mine.comment || '' : '') + '</textarea>' +
           '<div class="rv-form__meta"><span>Posting as <b>' + esc(u.reviewName) + '</b></span><span class="rv-count">' + (mine && mine.comment ? mine.comment.length : 0) + ' / ' + MAX_COMMENT + '</span></div>' +
           '<p class="rv-error" role="alert"></p>' +
           '<button class="btn btn--light btn--block" type="submit">' + (mine ? 'Update review' : 'Post review') + '</button>' +
@@ -713,9 +713,9 @@
   }
 
   function reviewError(err) {
-    if (err && err.code === 'permission-denied') return 'Couldn’t save. Make sure your email is confirmed, then try again.';
-    if (err && err.code === 'unavailable') return 'No internet connection. Try again.';
-    return 'Couldn’t save your review. Try again.';
+    if (err && err.code === 'permission-denied') return 'Your review could not be saved. Please confirm your email address and try again.';
+    if (err && err.code === 'unavailable') return 'Unable to connect. Please check your internet connection and try again.';
+    return 'Your review could not be saved. Please try again.';
   }
 
   detailsBody.addEventListener('submit', async (e) => {
@@ -727,7 +727,7 @@
     const rating = Number(form.dataset.value);
     const comment = form.querySelector('textarea').value.trim();
     const errEl = form.querySelector('.rv-error');
-    if (!rating) { errEl.textContent = 'Choose 1 to 5 stars.'; return; }
+    if (!rating) { errEl.textContent = 'Please select a rating from 1 to 5 stars.'; return; }
 
     const btn = form.querySelector('[type="submit"]');
     const label = btn.textContent;
@@ -745,7 +745,7 @@
         }));
         return rest;
       });
-      toast(mine ? 'Your review was updated' : 'Thanks! Your review is posted.');
+      toast(mine ? 'Your review has been updated.' : 'Thank you. Your review has been posted.');
       showInfo(h);
     } catch (err) {
       errEl.textContent = reviewError(err);
@@ -834,7 +834,7 @@
     }
     if (action === 'delete-review') {
       const ok = await T.confirm({
-        title: 'Delete your review?', text: 'Your stars and comment will be removed from this boarding house.',
+        title: 'Delete your review?', text: 'Your rating and comment will be permanently removed from this boarding house.',
         ok: 'Delete', danger: true
       });
       if (!ok) return;
@@ -842,7 +842,7 @@
         await window.TAGBH_DB.deleteReview(h.id);
         const uid = currentUser().uid;
         await updateCache(h.id, (items) => items.filter((r) => r.id !== uid));
-        toast('Your review was deleted');
+        toast('Your review has been deleted.');
         showInfo(h);
       } catch (err) {
         toast(reviewError(err));
@@ -923,7 +923,7 @@
     const h = byId.get(id);
     if (!h) return;
     closeDropdowns();
-    if (!passes(h)) { resetFilters(); toast('Filters cleared to show this boarding house'); }
+    if (!passes(h)) { resetFilters(); toast('Filters have been cleared to show this boarding house.'); }
 
     const m = markers.get(id);
     markActive(id);
@@ -959,7 +959,7 @@
     locateBtn.classList.remove('is-loading');
     const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
     if (!CITY_BOUNDS.contains(ll)) {
-      if (!toldOutside || flyOnFix) toast('You’re outside Tagbilaran City, so your location isn’t shown');
+      if (!toldOutside || flyOnFix) toast('Your location is outside Tagbilaran City and cannot be shown on the map.');
       toldOutside = true;
       flyOnFix = false;
       return;
@@ -989,8 +989,8 @@
     if (!flyOnFix || state.me) return; // asked by itself when the map opened: stay quiet
     if (blocked) flyOnFix = false;
     toast(blocked
-      ? 'Location is blocked. Allow it for this site in your browser settings to see boarding houses near you.'
-      : 'Couldn’t get your location. Check that location is on, then try again.');
+      ? 'Location access is blocked. To see boarding houses near you, allow location access for this site in your browser settings.'
+      : 'Your location could not be determined. Please make sure location services are on and try again.');
   }
 
   function watchMe() {
@@ -1000,7 +1000,7 @@
   }
 
   locateBtn.addEventListener('click', () => {
-    if (!('geolocation' in navigator)) { toast('Your browser can’t share your location'); return; }
+    if (!('geolocation' in navigator)) { toast('Your browser does not support location sharing.'); return; }
     if (state.me) { flyToMe(); return; }
     flyOnFix = true;
     locateBtn.classList.add('is-loading');

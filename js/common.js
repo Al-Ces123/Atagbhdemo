@@ -293,12 +293,33 @@
         '<span class="menu__avatar">' + escHtml(String(name).trim().charAt(0).toUpperCase()) + '</span>' +
         '<span class="menu__who"><b>' + escHtml(name) + '</b><small>' + escHtml(u.email) + '</small></span>' +
       '</div>' +
-      '<button class="btn btn--ghost-light btn--block" type="button" data-menu-logout>Log out</button>';
+      '<button class="btn btn--ghost-light btn--block" type="button" data-menu-logout>Log out</button>' +
+      // Verifier and admin access is managed by the admin, so only students and landlords can delete their account
+      (u.role === 'verifier' || u.role === 'admin' ? '' : '<button class="menu__delete" type="button" data-menu-delete>Delete account</button>');
+  }
+
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-menu-delete]') || !window.TAGBH_DELETE_ACCOUNT) return;
+    closeMenu();
+    window.TAGBH_DELETE_ACCOUNT();
+  });
+
+  // A message carried over from the previous page (for example, after deleting an account)
+  function showNotice() {
+    let msg = null;
+    try { msg = sessionStorage.getItem('tagbh-notice'); sessionStorage.removeItem('tagbh-notice'); } catch (err) { /* storage blocked */ }
+    const t = document.getElementById('toast');
+    if (!msg || !t) return;
+    setTimeout(function () {
+      t.textContent = msg;
+      t.classList.add('is-show');
+      setTimeout(function () { t.classList.remove('is-show'); }, 4000);
+    }, 500);
   }
 
   document.addEventListener('click', function (e) {
     if (!e.target.closest('[data-menu-logout]')) return;
-    confirmDialog({ title: 'Log out?', text: 'You can log back in anytime.', ok: 'Log out', icon: 'logout' })
+    confirmDialog({ title: 'Log out?', text: 'You will need to log in again to write reviews or manage your account.', ok: 'Log out', icon: 'logout' })
       .then(function (ok) {
         if (!ok || !window.TAGBH_SIGNOUT) return;
         closeMenu();
@@ -314,4 +335,5 @@
 
   buildMenu();
   setupPageTransitions();
+  showNotice();
 })();

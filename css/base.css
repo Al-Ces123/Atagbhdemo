@@ -1,8 +1,3 @@
-/* =========================================================
-   TAGBH — shared styles (every page)
-   Tokens, reset, buttons, burger, side menu, blank-page layout
-   ========================================================= */
-
 :root {
   --black: #0a0a0a;
   --ink: #111111;
@@ -303,3 +298,21 @@ img, svg { display: block; }
     transition-delay: 0ms !important;
   }
 }
+
+.menu__delete {
+  display: block; width: 100%; margin-top: 4px; padding: 8px 0;
+  font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, .5);
+  text-align: center; transition: color .2s;
+}
+.menu__delete:hover { color: #f87171; }
+.confirm__input {
+  display: block; width: 100%; height: 46px; margin: -6px 0 6px; padding: 0 14px;
+  border: 1px solid var(--gray-200); border-radius: 12px; background: var(--white);
+  font: inherit; font-size: 15px; color: var(--ink);
+  transition: border-color .2s, box-shadow .2s;
+}
+.confirm__input:focus { outline: none; border-color: var(--black); box-shadow: 0 0 0 3px rgba(10, 10, 10, .08); }
+.confirm__error { min-height: 18px; margin: 0 0 12px; font-size: 13px; color: #dc2626; }
+.confirm__error:empty { min-height: 0; margin: 0; }
+.confirm__box form, form.confirm__box { margin: 0; }
+

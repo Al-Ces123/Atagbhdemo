@@ -24,6 +24,7 @@ async function start() {
       await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js');
     const auth = getAuth(app);
     window.TAGBH_SIGNOUT = () => signOut(auth);
+    window.TAGBH_DELETE_ACCOUNT = () => import('./delete-account.js').then((m) => m.deleteAccount());
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) { publish(null); return; }

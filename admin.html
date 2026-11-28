@@ -26,7 +26,7 @@
     <div class="app-header__right" id="userBox" hidden>
       <span class="app-user" id="userEmail"></span>
       <a class="btn btn--outline btn--sm" href="verify.html">Verify landlords</a>
-      <button class="btn btn--outline btn--sm" id="signOutBtn" type="button">Sign out</button>
+      <button class="btn btn--outline btn--sm" id="signOutBtn" type="button">Log out</button>
     </div>
   </header>
 
@@ -54,7 +54,7 @@
     <!-- Sign in -->
     <section class="view view--center" id="loginView" hidden>
       <form class="card" id="loginForm" novalidate>
-        <h1>Sign in</h1>
+        <h1>Administrator log in</h1>
 
         <label class="field">
           <span class="field__label">Email</span>
@@ -65,17 +65,17 @@
           <input class="input" type="password" id="loginPassword" autocomplete="current-password" required>
         </label>
         <p class="form-error" id="loginError" role="alert"></p>
-        <button class="btn btn--dark btn--block" type="submit" id="loginBtn">Sign in</button>
+        <button class="btn btn--dark btn--block" type="submit" id="loginBtn">Log in</button>
       </form>
     </section>
 
     <!-- Signed in, but not the admin -->
     <section class="view view--center" id="deniedView" hidden>
       <div class="card">
-        <h1>For the admin only</h1>
-        <p class="muted">This account can’t use the admin page.</p>
+        <h1>Administrator access only</h1>
+        <p class="muted">This account does not have access to the admin page.</p>
         <a class="btn btn--dark btn--block" href="index.html">Go to the map</a>
-        <button class="link-btn" type="button" id="deniedOut">Sign out</button>
+        <button class="link-btn" type="button" id="deniedOut">Log out</button>
       </div>
     </section>
 
@@ -85,7 +85,7 @@
         <div class="list-pane__top">
           <label class="search-input">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input type="search" id="listSearch" placeholder="Search name or street" autocomplete="off" aria-label="Search boarding houses">
+            <input type="search" id="listSearch" placeholder="Search by name or street" autocomplete="off" aria-label="Search boarding houses">
           </label>
           <button class="btn btn--dark" id="addBtn" type="button" aria-label="Add boarding house">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -96,9 +96,9 @@
           <span id="listCount"></span>
           <select class="input input--sm" id="listFilter" aria-label="Show">
             <option value="all">All</option>
-            <option value="pending">Waiting for approval</option>
-            <option value="missing">Missing info</option>
-            <option value="unowned">No landlord</option>
+            <option value="pending">Pending approval</option>
+            <option value="missing">Incomplete details</option>
+            <option value="unowned">No linked landlord</option>
           </select>
         </div>
         <div class="import-banner" id="importBanner" hidden>
@@ -110,7 +110,7 @@
 
       <section class="editor-pane" id="editorPane">
         <div class="editor-empty" id="editorEmpty">
-          <p>Choose a boarding house to edit it,<br>or press <b>Add</b> to create one.</p>
+          <p>Select a boarding house to edit it,<br>or select <b>Add</b> to create a new one.</p>
         </div>
 
         <form class="editor" id="editor" hidden novalidate>
@@ -126,7 +126,7 @@
           </div>
 
           <div class="approve-bar" id="approveBar" hidden>
-            <p>A landlord added this boarding house. It shows on the map once you approve it.</p>
+            <p>This boarding house was submitted by a landlord. It will be published once you approve it.</p>
             <button class="btn btn--light" id="approveBtn" type="button">Approve</button>
             <button class="btn btn--ghost-light" id="rejectBtn" type="button">Reject</button>
           </div>
@@ -163,7 +163,7 @@
                 <span class="field__label">Status</span>
                 <select class="input" id="fStatus">
                   <option value="approved">Approved </option>
-                  <option value="pending">Waiting for approval</option>
+                  <option value="pending">Pending approval</option>
                   <option value="rejected">Not approved</option>
                 </select>
               </label>
@@ -195,7 +195,7 @@
                 <small class="field__error" id="err-price"></small>
               </label>
               <label class="field">
-                <span class="field__label">Who can stay</span>
+                <span class="field__label">Accepted tenants</span>
                 <select class="input" id="fGender">
                   <option value="">Not set</option>
                   <option value="Female only">Female only</option>
@@ -217,7 +217,7 @@
               <div class="place-search__row">
                 <label class="place-search__field">
                   <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                  <input id="fPlace" type="search" placeholder="Search a street, landmark or barangay" autocomplete="off" enterkeyhint="search" aria-label="Search for a place">
+                  <input id="fPlace" type="search" placeholder="Search for a street, landmark or barangay" autocomplete="off" enterkeyhint="search" aria-label="Search for a place">
                 </label>
                 <button class="btn btn--dark place-search__go" type="button" id="placeBtn">Search</button>
                 <button class="icon-btn place-search__me" type="button" id="placeMe" aria-label="Use my current location" title="Use my current location">
@@ -227,7 +227,7 @@
               <ul class="place-results" id="placeResults" hidden></ul>
             </div>
             <div class="mini-map" id="miniMap" aria-label="Drag the pin to set the location"></div>
-            <p class="hint">Search for the street or a landmark, then drag the pin to the exact spot.</p>
+            <p class="hint">Search for the street or a nearby landmark, then drag the pin to the exact location.</p>
             <div class="grid-2">
               <label class="field">
                 <span class="field__label">Latitude</span>
@@ -262,7 +262,7 @@
     setTimeout(function () {
       if (window.TAGBH_ADMIN_READY) return;
       document.getElementById('loadingBox').innerHTML =
-        '<p class="muted">Couldn’t load the admin page. Check your internet connection, and open it through a local server or your live site, not by double-clicking the file.</p>';
+        '<p class="muted">The admin page could not be loaded. Please check your internet connection and open the page through your website or a local server.</p>';
     }, 8000);
   </script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

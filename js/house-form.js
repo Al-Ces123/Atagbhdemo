@@ -141,7 +141,7 @@ export function createHouseForm(form) {
       text = [F.address.value.trim(), F.barangay.value].filter(Boolean).join(', ');
       place.value = text;
     }
-    if (text.length < 3) { showPlace(placeMsg('Type a street, landmark or barangay.')); return; }
+    if (text.length < 3) { showPlace(placeMsg('Please enter a street, landmark or barangay.')); return; }
 
     const key = text.toLowerCase();
     if (!placeCache.has(key)) {
@@ -159,7 +159,7 @@ export function createHouseForm(form) {
         const list = await res.json();
         placeCache.set(key, list.filter((r) => inCity(Number(r.lat), Number(r.lon))));
       } catch (err) {
-        showPlace(placeMsg('Search isn’t working right now. Drag the pin or click the map instead.'));
+        showPlace(placeMsg('Search is unavailable at the moment. Please drag the pin or click the map instead.'));
         return;
       } finally {
         placeBtn.disabled = false;
@@ -168,7 +168,7 @@ export function createHouseForm(form) {
 
     found = placeCache.get(key) || [];
     if (!found.length) {
-      showPlace(placeMsg('No places found. Try just the street name or a landmark nearby, then drag the pin.'));
+      showPlace(placeMsg('No matching places were found. Try a street name or a nearby landmark, then drag the pin.'));
       return;
     }
     showPlace(found.map((r, i) => {
@@ -191,27 +191,27 @@ export function createHouseForm(form) {
       if (!item || !map) return;
       const r = found[Number(item.dataset.i)];
       moveTo(Number(r.lat), Number(r.lon));
-      showPlace(placeMsg('Pin moved. Drag it to the exact spot if it’s not quite right.'));
+      showPlace(placeMsg('The pin has been moved. Drag it to the exact location if needed.'));
     });
 
     q('placeMe').addEventListener('click', () => {
       if (!map) return;
-      if (!('geolocation' in navigator)) { showPlace(placeMsg('Your browser can’t share your location.')); return; }
+      if (!('geolocation' in navigator)) { showPlace(placeMsg('Your browser does not support location sharing.')); return; }
       showPlace(placeMsg('<span class="spinner spinner--sm"></span>'));
       navigator.geolocation.getCurrentPosition((pos) => {
         const { latitude: lat, longitude: lng, accuracy } = pos.coords;
         if (!inCity(lat, lng)) {
-          showPlace(placeMsg('You’re outside Tagbilaran City. Search or drag the pin instead.'));
+          showPlace(placeMsg('Your current location is outside Tagbilaran City. Please search or drag the pin instead.'));
           return;
         }
         moveTo(lat, lng);
-        showPlace(placeMsg('Pin moved to where you are' +
-          (accuracy > 30 ? ' (could be about ' + Math.round(accuracy) + ' m off)' : '') +
-          '. Drag it to the exact spot if it’s not quite right.'));
+        showPlace(placeMsg('The pin has been moved to your current location' +
+          (accuracy > 30 ? ' (accurate to about ' + Math.round(accuracy) + ' m)' : '') +
+          '. Drag it to the exact location if needed.'));
       }, (err) => {
         showPlace(placeMsg(err.code === 1
-          ? 'Location is blocked for this site. Search or drag the pin instead.'
-          : 'Couldn’t get your location. Search or drag the pin instead.'));
+          ? 'Location access is blocked for this site. Please search or drag the pin instead.'
+          : 'Your location could not be determined. Please search or drag the pin instead.'));
       }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
     });
   }
@@ -231,14 +231,14 @@ export function createHouseForm(form) {
     const lat = num(F.lat);
     const lng = num(F.lng);
 
-    if (!name) errors.name = 'Enter the boarding house name.';
-    if (!address) errors.address = 'Enter the street address.';
-    if (phone && !/^[0-9+()\-\s]{7,20}$/.test(phone)) errors.phone = 'Use numbers only, like 0917 123 4567.';
-    if (messenger && !/^https:\/\/\S+$/.test(messenger)) errors.messenger = 'Paste the full link, starting with https://';
-    if (price != null && (!Number.isFinite(price) || price < 0)) errors.price = 'Enter an amount in pesos, like 2500.';
-    if (rooms != null && (!Number.isInteger(rooms) || rooms < 0)) errors.rooms = 'Enter a whole number, like 3.';
+    if (!name) errors.name = 'Please enter the name of the boarding house.';
+    if (!address) errors.address = 'Please enter the street address.';
+    if (phone && !/^[0-9+()\-\s]{7,20}$/.test(phone)) errors.phone = 'Please enter a valid number, for example 0917 123 4567.';
+    if (messenger && !/^https:\/\/\S+$/.test(messenger)) errors.messenger = 'Please enter the full link, beginning with https://';
+    if (price != null && (!Number.isFinite(price) || price < 0)) errors.price = 'Please enter an amount in pesos, for example 2500.';
+    if (rooms != null && (!Number.isInteger(rooms) || rooms < 0)) errors.rooms = 'Please enter a whole number, for example 3.';
     if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng) ||
-        lat < CITY.s || lat > CITY.n || lng < CITY.w || lng > CITY.e) errors.lat = 'Place the pin inside Tagbilaran City.';
+        lat < CITY.s || lat > CITY.n || lng < CITY.w || lng > CITY.e) errors.lat = 'Please place the pin within Tagbilaran City.';
 
     const data = {
       name: name,
@@ -256,7 +256,7 @@ export function createHouseForm(form) {
 
     if (F.owner) {
       const owner = text(F.owner).toLowerCase();
-      if (owner && !EMAIL_RE.test(owner)) errors.owner = 'Enter a valid email, like juan@gmail.com.';
+      if (owner && !EMAIL_RE.test(owner)) errors.owner = 'Please enter a valid email address, for example juan@gmail.com.';
       data.ownerEmail = owner || null;
     }
     if (F.status) data.status = F.status.value;
