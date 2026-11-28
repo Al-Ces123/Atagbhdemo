@@ -519,7 +519,6 @@
     if (u.role === 'verifier' || u.role === 'admin') return 'staff';
     if (!u.role) return 'setup';
     if (!u.verified) return 'login';
-    if (h.ownerEmail && h.ownerEmail === u.email) return 'own';
     return window.TAGBH_DB ? 'write' : 'signup';
   }
   const starWord = (n) => n + ' star' + (n > 1 ? 's' : '');

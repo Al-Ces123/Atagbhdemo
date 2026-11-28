@@ -37,6 +37,8 @@ function toast(msg) {
 
 function show(viewId) {
   ['loadingView', 'setupView', 'loginView', 'deniedView', 'appView'].forEach((id) => { $('#' + id).hidden = id !== viewId; });
+  // The header's tag, email and buttons only show once the account is allowed in
+  document.body.classList.toggle('is-allowed', viewId === 'appView');
 }
 
 function setBusy(btn, busy, text) {
@@ -148,13 +150,44 @@ function sortHouses() {
 async function loadHouses() {
   $('#houseList').innerHTML = '<li class="list-empty"><span class="spinner"></span></li>';
   try {
-    const snap = await fs.getDocs(fs.collection(db, HOUSES));
-    state.houses = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
+    const [snap, ownerSnap] = await Promise.all([
+      fs.getDocs(fs.collection(db, HOUSES)),
+      fs.getDocs(fs.collection(db, 'owners'))
+    ]);
+    const owners = new Map(ownerSnap.docs.map((d) => [d.id, d.data().email]));
+    state.houses = snap.docs.map((d) => {
+      const h = Object.assign({}, d.data(), { id: d.id });
+      if ('ownerEmail' in h) h.oldOwnerField = true;
+      h.ownerEmail = owners.get(d.id) || h.ownerEmail || null;
+      return h;
+    });
+    moveOwnerEmails(owners);
     sortHouses();
     $('#importBanner').hidden = state.houses.length > 0;
     renderList();
   } catch (err) {
     $('#houseList').innerHTML = '<li class="list-empty">' + esc(fsMessage(err)) + '</li>';
+  }
+}
+
+// Landlord emails used to be saved on each (public) boarding house.
+// Move them to the private owners list the first time the admin opens this page.
+async function moveOwnerEmails(owners) {
+  const old = state.houses.filter((h) => h.oldOwnerField);
+  if (!old.length) return;
+  try {
+    for (let i = 0; i < old.length; i += 200) {
+      const batch = fs.writeBatch(db);
+      old.slice(i, i + 200).forEach((h) => {
+        if (h.ownerEmail && !owners.has(h.id)) batch.set(fs.doc(db, 'owners', h.id), { email: h.ownerEmail });
+        batch.update(fs.doc(db, HOUSES, h.id), { ownerEmail: fs.deleteField() });
+      });
+      await batch.commit();
+    }
+    old.forEach((h) => { delete h.oldOwnerField; });
+    toast('Landlord emails are now hidden from the public');
+  } catch (err) {
+    console.warn('TAGBH: landlord emails not moved yet.', err);
   }
 }
 
@@ -267,12 +300,19 @@ async function save(e) {
   try {
     const wasNew = state.isNew;
     const id = state.current.id || fs.doc(fs.collection(db, HOUSES)).id;
+    // The landlord's email is kept in the private owners list, not on the boarding house
+    const owner = data.ownerEmail || null;
+    delete data.ownerEmail;
     data.updated = today();
     if (wasNew) { data.views = 0; data.createdAt = fs.serverTimestamp(); }
+    const batch = fs.writeBatch(db);
     // merge keeps fields the form doesn't show (views, createdAt)
-    await fs.setDoc(fs.doc(db, HOUSES, id), data, { merge: true });
+    batch.set(fs.doc(db, HOUSES, id), data, { merge: true });
+    if (owner) batch.set(fs.doc(db, 'owners', id), { email: owner });
+    else if (!wasNew) batch.delete(fs.doc(db, 'owners', id));
+    await batch.commit();
 
-    const saved = Object.assign({}, state.current, data, { id: id });
+    const saved = Object.assign({}, state.current, data, { id: id, ownerEmail: owner });
     if (wasNew) saved.createdAt = new Date();
     const i = state.houses.findIndex((h) => h.id === id);
     if (i > -1) state.houses[i] = saved; else state.houses.push(saved);
@@ -314,7 +354,10 @@ async function removeCurrent() {
   const btn = $('#deleteBtn');
   setBusy(btn, true, 'Deleting…');
   try {
-    await fs.deleteDoc(fs.doc(db, HOUSES, h.id));
+    const batch = fs.writeBatch(db);
+    batch.delete(fs.doc(db, HOUSES, h.id));
+    batch.delete(fs.doc(db, 'owners', h.id));
+    await batch.commit();
     state.houses = state.houses.filter((x) => x.id !== h.id);
     hf.markClean();
     closeEditor();
@@ -342,8 +385,9 @@ async function importStarterData() {
     for (let i = 0; i < src.length; i += 400) {
       const batch = fs.writeBatch(db);
       src.slice(i, i + 400).forEach((h) => {
-        const data = Object.assign({}, h, { status: 'approved', ownerEmail: null, views: 0 });
+        const data = Object.assign({}, h, { status: 'approved', views: 0 });
         delete data.id;
+        delete data.ownerEmail;
         batch.set(fs.doc(db, HOUSES, h.id), data);
       });
       await batch.commit();

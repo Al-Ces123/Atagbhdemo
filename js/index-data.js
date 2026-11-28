@@ -1,8 +1,3 @@
-/* =========================================================
-   TAGBH — Map page data loader (ES module)
-   Loads approved boarding houses from Firebase when it's set up
-   in js/config.js, otherwise keeps js/data.js. Then starts the map.
-   ========================================================= */
 const withTimeout = (promise, ms) => Promise.race([
   promise,
   new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out')), ms))
@@ -25,7 +20,7 @@ async function loadFromFirebase() {
     // Used by js/index.js for view counts and reviews
     window.TAGBH_DB = {
       trackView(id) {
-        fs.updateDoc(fs.doc(db, HOUSES, id), { views: fs.increment(1) })
+        import('./views.js').then((m) => m.countView(id))
           .catch((err) => console.warn('TAGBH: view not counted.', err));
       },
       reviews(id) {

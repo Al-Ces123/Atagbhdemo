@@ -44,6 +44,8 @@ function toast(msg) {
 
 function show(viewId) {
   ['loadingView', 'setupView', 'deniedView', 'confirmView', 'appView'].forEach((id) => { $('#' + id).hidden = id !== viewId; });
+  // The header's tag, email and buttons only show for verifiers and the admin
+  document.body.classList.toggle('is-allowed', viewId === 'appView' || viewId === 'confirmView');
 }
 
 function setBusy(btn, busy, text) {
@@ -100,6 +102,7 @@ function start() {
     if (ok) await signOut(auth);
   });
   $('#confirmReload').addEventListener('click', () => location.reload());
+  $('#deniedOut').addEventListener('click', () => signOut(auth));
 }
 
 /* ---------- List ---------- */
@@ -174,11 +177,25 @@ async function openApp(id) {
   const toList = (snap) => snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
   const [files, houses] = await Promise.all([
     fs.getDocs(fs.collection(db, 'verifications', id, 'files')).then(toList).catch(() => null),
-    fs.getDocs(fs.query(fs.collection(db, HOUSES), fs.where('ownerEmail', '==', String(a.email || '').toLowerCase()))).then(toList).catch(() => null)
+    housesOf(a.email).catch(() => null)
   ]);
   state.files.set(id, files);
   state.houses.set(id, houses);
   if (state.activeId === id) renderDetail();
+}
+
+// A landlord's boarding houses, from the private owners list (plus any not moved there yet)
+async function housesOf(email) {
+  email = String(email || '').toLowerCase();
+  const [mine, older] = await Promise.all([
+    fs.getDocs(fs.query(fs.collection(db, 'owners'), fs.where('email', '==', email))),
+    fs.getDocs(fs.query(fs.collection(db, HOUSES), fs.where('ownerEmail', '==', email)))
+  ]);
+  const snaps = await Promise.all(mine.docs.map((d) => fs.getDoc(fs.doc(db, HOUSES, d.id))));
+  const byId = new Map();
+  snaps.forEach((s) => { if (s.exists()) byId.set(s.id, Object.assign({}, s.data(), { id: s.id })); });
+  older.docs.forEach((d) => { if (!byId.has(d.id)) byId.set(d.id, Object.assign({}, d.data(), { id: d.id })); });
+  return Array.from(byId.values());
 }
 
 function closeDetail() {

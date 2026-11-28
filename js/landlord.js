@@ -50,6 +50,8 @@ function toast(msg) {
 
 function show(viewId) {
   ['loadingView', 'setupView', 'studentView', 'verifyView', 'dashView'].forEach((id) => { $('#' + id).hidden = id !== viewId; });
+  // The header's tag, email and buttons only show for landlord accounts
+  document.body.classList.toggle('is-allowed', viewId === 'dashView' || viewId === 'verifyView');
 }
 
 function setBusy(btn, busy, text) {
@@ -180,10 +182,18 @@ async function loadDashboard() {
   $('#dashHello').textContent = name ? 'Hi, ' + name.split(' ')[0] : 'Welcome';
 
   try {
-    const q = fs.query(fs.collection(db, HOUSES), fs.where('ownerEmail', '==', String(user.email || '').toLowerCase()));
-    const snap = await fs.getDocs(q);
-    state.houses = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }))
-      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    // Which houses are mine: the private owners list (plus any not moved there yet)
+    const email = String(user.email || '').toLowerCase();
+    const [mine, older] = await Promise.all([
+      fs.getDocs(fs.query(fs.collection(db, 'owners'), fs.where('email', '==', email))),
+      fs.getDocs(fs.query(fs.collection(db, HOUSES), fs.where('ownerEmail', '==', email))).catch(() => null)
+    ]);
+    const ids = mine.docs.map((d) => d.id);
+    const snaps = await Promise.all(ids.map((id) => fs.getDoc(fs.doc(db, HOUSES, id))));
+    const byId = new Map();
+    snaps.forEach((s) => { if (s.exists()) byId.set(s.id, Object.assign({}, s.data(), { id: s.id })); });
+    if (older) older.docs.forEach((d) => { if (!byId.has(d.id)) byId.set(d.id, Object.assign({}, d.data(), { id: d.id })); });
+    state.houses = Array.from(byId.values()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
     const lists = await Promise.all(state.houses.map((h) =>
       fs.getDocs(fs.collection(db, HOUSES, h.id, 'reviews'))
@@ -385,12 +395,15 @@ form.addEventListener('submit', async (e) => {
     if (state.isNew) {
       const ref = fs.doc(fs.collection(db, HOUSES));
       Object.assign(data, {
-        ownerEmail: String(state.user.email || '').toLowerCase(),
         status: isVerified() ? 'approved' : 'pending',
         views: 0,
         createdAt: fs.serverTimestamp()
       });
-      await fs.setDoc(ref, data);
+      // The landlord's email goes in the private owners list, not on the public boarding house
+      const batch = fs.writeBatch(db);
+      batch.set(ref, data);
+      batch.set(fs.doc(db, 'owners', ref.id), { email: String(state.user.email || '').toLowerCase() });
+      await batch.commit();
       state.houses.push(Object.assign({}, data, { id: ref.id, createdAt: new Date() }));
       state.reviews.set(ref.id, []);
       toast(isVerified() ? 'Added. It’s on the map now.' : 'Saved. It shows on the map once your account is verified.');
@@ -422,7 +435,10 @@ $('#deleteBtn').addEventListener('click', async () => {
   const btn = $('#deleteBtn');
   setBusy(btn, true, 'Deleting…');
   try {
-    await fs.deleteDoc(fs.doc(db, HOUSES, h.id));
+    const batch = fs.writeBatch(db);
+    batch.delete(fs.doc(db, HOUSES, h.id));
+    batch.delete(fs.doc(db, 'owners', h.id));
+    await batch.commit();
     state.houses = state.houses.filter((x) => x.id !== h.id);
     state.reviews.delete(h.id);
     closeDrawer(editorDrawer, true);
