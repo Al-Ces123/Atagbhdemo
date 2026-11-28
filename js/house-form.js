@@ -1,9 +1,3 @@
-/* =========================================================
-   TAGBH — boarding house form (ES module)
-   Shared by admin.js and landlord.js. Fills the form, tracks
-   unsaved changes, runs the location picker and validates.
-   ========================================================= */
-
 export const BARANGAYS = ['Bool', 'Booy', 'Cabawan', 'Cogon', 'Dampas', 'Dao', 'Manga', 'Mansasa',
   'Poblacion I', 'Poblacion II', 'Poblacion III', 'San Isidro', 'Taloto', 'Tiptip', 'Ubujan'];
 export const DEFAULT_CENTER = [9.6495, 123.8565];
@@ -11,6 +5,9 @@ export const DEFAULT_CENTER = [9.6495, 123.8565];
 const CITY = { s: 9.58, n: 9.72, w: 123.78, e: 123.95 };
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC[c]);
+const inCity = (lat, lng) => lat >= CITY.s && lat <= CITY.n && lng >= CITY.w && lng <= CITY.e;
 
 export function createHouseForm(form) {
   const q = (id) => form.querySelector('#' + id);
@@ -49,6 +46,7 @@ export function createHouseForm(form) {
     F.approx.checked = !!h.approx;
     if (F.owner) F.owner.value = h.ownerEmail || '';
     if (F.status) F.status.value = h.status || 'approved';
+    resetPlaceSearch();
     showErrors({});
     markClean();
   }
@@ -106,6 +104,117 @@ export function createHouseForm(form) {
   }
   F.lat.addEventListener('change', onCoordsTyped);
   F.lng.addEventListener('change', onCoordsTyped);
+
+  /* ---------- Find a place ---------- */
+  // Uses OpenStreetMap's free search. Their rules: search only when asked (no search-as-you-type),
+  // at most once a second, and credit OpenStreetMap.
+  const place = q('fPlace');
+  const placeResults = q('placeResults');
+  const placeBtn = q('placeBtn');
+  const placeCache = new Map();
+  let lastSearch = 0;
+  let found = [];
+
+  function showPlace(html) {
+    if (!placeResults) return;
+    placeResults.innerHTML = html;
+    placeResults.hidden = !html;
+  }
+  const placeMsg = (text) => '<li class="place-msg">' + text + '</li>';
+  function resetPlaceSearch() {
+    if (!place) return;
+    place.value = '';
+    found = [];
+    showPlace('');
+  }
+
+  function moveTo(lat, lng) {
+    const ll = L.latLng(lat, lng);
+    setPosition(ll, true);
+    map.setView(ll, 18);
+  }
+
+  async function searchPlace() {
+    let text = place.value.trim();
+    // Nothing typed: look up the street address entered above
+    if (!text) {
+      text = [F.address.value.trim(), F.barangay.value].filter(Boolean).join(', ');
+      place.value = text;
+    }
+    if (text.length < 3) { showPlace(placeMsg('Type a street, landmark or barangay.')); return; }
+
+    const key = text.toLowerCase();
+    if (!placeCache.has(key)) {
+      const wait = 1100 - (Date.now() - lastSearch);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      lastSearch = Date.now();
+      placeBtn.disabled = true;
+      showPlace(placeMsg('<span class="spinner spinner--sm"></span>'));
+      try {
+        const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=ph&bounded=1' +
+          '&viewbox=' + [CITY.w, CITY.n, CITY.e, CITY.s].join(',') +
+          '&accept-language=en&q=' + encodeURIComponent(text);
+        const res = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (!res.ok) throw new Error('Search failed: ' + res.status);
+        const list = await res.json();
+        placeCache.set(key, list.filter((r) => inCity(Number(r.lat), Number(r.lon))));
+      } catch (err) {
+        showPlace(placeMsg('Search isn’t working right now. Drag the pin or click the map instead.'));
+        return;
+      } finally {
+        placeBtn.disabled = false;
+      }
+    }
+
+    found = placeCache.get(key) || [];
+    if (!found.length) {
+      showPlace(placeMsg('No places found. Try just the street name or a landmark nearby, then drag the pin.'));
+      return;
+    }
+    showPlace(found.map((r, i) => {
+      const parts = String(r.display_name || '').split(', ');
+      return '<li><button class="place-item" type="button" data-i="' + i + '">' +
+        '<b>' + esc(parts[0]) + '</b><small>' + esc(parts.slice(1, 4).join(', ')) + '</small></button></li>';
+    }).join('') + '<li class="place-credit">Search by OpenStreetMap</li>');
+  }
+
+  if (place) {
+    place.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault(); // don't save the form
+      searchPlace();
+    });
+    placeBtn.addEventListener('click', searchPlace);
+
+    placeResults.addEventListener('click', (e) => {
+      const item = e.target.closest('.place-item');
+      if (!item || !map) return;
+      const r = found[Number(item.dataset.i)];
+      moveTo(Number(r.lat), Number(r.lon));
+      showPlace(placeMsg('Pin moved. Drag it to the exact spot if it’s not quite right.'));
+    });
+
+    q('placeMe').addEventListener('click', () => {
+      if (!map) return;
+      if (!('geolocation' in navigator)) { showPlace(placeMsg('Your browser can’t share your location.')); return; }
+      showPlace(placeMsg('<span class="spinner spinner--sm"></span>'));
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        if (!inCity(lat, lng)) {
+          showPlace(placeMsg('You’re outside Tagbilaran City. Search or drag the pin instead.'));
+          return;
+        }
+        moveTo(lat, lng);
+        showPlace(placeMsg('Pin moved to where you are' +
+          (accuracy > 30 ? ' (could be about ' + Math.round(accuracy) + ' m off)' : '') +
+          '. Drag it to the exact spot if it’s not quite right.'));
+      }, (err) => {
+        showPlace(placeMsg(err.code === 1
+          ? 'Location is blocked for this site. Search or drag the pin instead.'
+          : 'Couldn’t get your location. Search or drag the pin instead.'));
+      }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+    });
+  }
 
   /* ---------- Validate ---------- */
   function read() {

@@ -258,3 +258,38 @@ select.input {
 [data-guard]:not(.is-allowed) #userBox { display: none !important; }
 [data-guard].is-allowed .app-tag,
 [data-guard].is-allowed #userBox { animation: rise .4s var(--ease) backwards; }
+
+.place-search { margin-bottom: 12px; }
+.place-search__row { display: flex; gap: 8px; }
+.place-search__field {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 8px;
+  height: 46px; padding: 0 12px;
+  border: 1px solid var(--gray-200); border-radius: 12px; background: var(--white);
+  transition: border-color .2s, box-shadow .2s;
+}
+.place-search__field:focus-within { border-color: var(--black); box-shadow: 0 0 0 3px rgba(10, 10, 10, .08); }
+.place-search__field .icon { width: 17px; height: 17px; flex: none; color: var(--gray-400); }
+.place-search__field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 15px; color: var(--ink); }
+.place-search__go { flex: none; height: 46px; }
+.place-search__go:disabled { opacity: .6; }
+.place-search__me { width: 46px; height: 46px; border-radius: 12px; }
+.place-search__me:hover { transform: none; }
+.place-search__me .icon { width: 19px; height: 19px; }
+.place-results {
+  list-style: none; margin: 8px 0 0; padding: 6px;
+  border: 1px solid var(--gray-100); border-radius: 14px; background: var(--white);
+  box-shadow: var(--shadow-sm);
+  animation: rise .3s var(--ease) backwards;
+}
+.place-item { display: block; width: 100%; padding: 10px 12px; border-radius: 10px; text-align: left; transition: background-color .15s; }
+.place-item:hover, .place-item:focus-visible { background: var(--gray-50); }
+.place-item b { display: block; font-size: 14px; font-weight: 600; color: var(--ink); }
+.place-item small { display: block; margin-top: 2px; font-size: 12px; color: var(--gray-500); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.place-msg { padding: 10px 12px; font-size: 13.5px; line-height: 1.5; color: var(--gray-600); }
+.place-credit { padding: 6px 12px 4px; font-size: 11px; color: var(--gray-400); }
+.spinner--sm { width: 18px; height: 18px; border-width: 2px; vertical-align: middle; }
+@media (max-width: 560px) {
+  .place-search__go { padding: 0 14px; }
+}
+
