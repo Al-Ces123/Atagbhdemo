@@ -12,11 +12,12 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC[c])
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const STATUS = { pending: 'Pending', hold: 'On hold', verified: 'Verified', rejected: 'Rejected' };
+const STATUS = { pending: 'Pending', hold: 'On hold', verified: 'Verified', disabled: 'Disabled', rejected: 'Rejected' };
 const EMPTY = {
   pending: 'There are no pending requests.',
   hold: 'There are no requests on hold.',
   verified: 'There are no verified landlords yet.',
+  disabled: 'There are no disabled accounts.',
   rejected: 'There are no rejected requests.'
 };
 const HOUSE_STATUS = { approved: 'Published', pending: 'Pending', rejected: 'Not approved' };
@@ -30,15 +31,17 @@ const SAFE_DATA = /^data:(image\/jpeg|image\/png|application\/pdf);base64,[A-Za-
 const DTI_URL = 'https://bnrs.dti.gov.ph';
 
 const OPEN = ['pending', 'hold'];
-const PAGE = 20;                  // entries shown per tab before "Show more"
+const PAGE = 20;                  // entries shown per status before "Show more"
 const LOCK_MIN = 15;              // a review stays reserved for this long without activity
 const KEEP_REJECTED_DAYS = 30;    // rejected requests are removed after this many days
 
 const state = {
   user: null, me: '', admin: false, filter: 'pending', search: '', activeId: null,
-  open: [],                                   // pending + on hold, kept up to date live
-  decided: { verified: null, rejected: null }, // loaded when their tab is opened
-  counts: { verified: 0, rejected: 0 },
+  requests: null,          // every verification request, kept up to date live
+  listing: new Map(),      // email → approved boarding houses, for landlords verified through a listing
+  landlords: new Map(),    // email → landlord profile (or null when they have no account yet)
+  entries: [],             // what the lists show, one per landlord
+  shown: null,             // status of the landlord open on the right, to notice changes made by others
   limit: PAGE,
   files: new Map(), houses: new Map(), verifiers: []
 };
@@ -84,8 +87,7 @@ function fsMessage(err) {
 }
 
 const time = (v) => (T.toDate(v) || new Date(0)).getTime();
-const allApps = () => state.open.concat(state.decided.verified || [], state.decided.rejected || []);
-const byId = (id) => allApps().find((a) => a.id === id);
+const byId = (id) => state.entries.find((a) => a.id === id);
 
 // Another verifier opened this request in the last few minutes
 function heldByOther(a) {
@@ -116,63 +118,83 @@ function start() {
     $('#appTag').textContent = admin ? 'Admin' : 'Verifier';
     $('#verifiersBtn').hidden = !admin;
     show('appView');
-    watchOpen();
-    loadCounts();
+    watchAll();
     removeOldRejections();
   });
 
-  $('#signOutBtn').addEventListener('click', async () => {
-    const ok = await T.confirm({ title: 'Log out?', text: 'You will need to log in again to review requests.', ok: 'Log out', icon: 'logout' });
-    if (!ok) return;
-    await release();
-    await signOut(auth);
-  });
+  // Logging out from the menu frees the request being reviewed first
+  window.TAGBH_BEFORE_SIGNOUT = () => release();
   $('#confirmReload').addEventListener('click', () => location.reload());
   $('#deniedOut').addEventListener('click', () => signOut(auth));
 }
 
 /* ---------- Loading ---------- */
-// Pending and on-hold requests update live, so a request another verifier opens disappears here
-function watchOpen() {
-  const q = fs.query(fs.collection(db, 'verifications'), fs.where('status', 'in', OPEN));
-  fs.onSnapshot(q, (snap) => {
-    state.open = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
-    renderList();
-    // Only the admin can take over a request someone else is reviewing; tell the verifier who had it open
-    const a = state.activeId && byId(state.activeId);
-    if (a && heldByOther(a)) {
-      toast('This request is now being reviewed by another verifier.');
-      closeDetail(true);
-    }
+// Every list updates live, so changes made by other verifiers show right away
+function watchAll() {
+  fs.onSnapshot(fs.collection(db, 'verifications'), (snap) => {
+    state.requests = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
+    rebuild();
   }, (err) => {
     $('#appList').innerHTML = '<li class="list-empty">' + esc(fsMessage(err)) + '</li>';
   });
+  fs.onSnapshot(fs.collection(db, 'adminVerified'), async (snap) => {
+    state.listing = new Map(snap.docs.map((d) => [d.id, d.data().houses || []]));
+    await findLandlords([...state.listing.keys()].filter((e) => !state.landlords.has(e)));
+    rebuild();
+  }, () => { /* the lists still work without them */ });
 }
 
-async function loadCounts() {
-  try {
-    const counts = await Promise.all(['verified', 'rejected'].map((st) =>
-      fs.getCountFromServer(fs.query(fs.collection(db, 'verifications'), fs.where('status', '==', st)))
-        .then((r) => r.data().count)));
-    state.counts.verified = counts[0];
-    state.counts.rejected = counts[1];
-    renderList();
-  } catch (err) { /* the counts are optional */ }
+// Landlords verified through a listing never sent a request, so their profile is looked up by email
+async function findLandlords(emails) {
+  for (let i = 0; i < emails.length; i += 30) {
+    const chunk = emails.slice(i, i + 30);
+    try {
+      const snap = await fs.getDocs(fs.query(fs.collection(db, 'landlords'), fs.where('email', 'in', chunk)));
+      chunk.forEach((e) => state.landlords.set(e, null));
+      snap.docs.forEach((d) => state.landlords.set(String(d.data().email || '').toLowerCase(), Object.assign({}, d.data(), { uid: d.id })));
+    } catch (err) { /* tried again when the list changes */ }
+  }
 }
 
-async function loadDecided(status, force) {
-  if (state.decided[status] && !force) return;
-  if (state.filter === status) $('#appList').innerHTML = '<li class="list-empty"><span class="spinner"></span></li>';
-  try {
-    const snap = await fs.getDocs(fs.query(fs.collection(db, 'verifications'), fs.where('status', '==', status)));
-    state.decided[status] = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
-    state.counts[status] = state.decided[status].length;
-  } catch (err) {
-    state.decided[status] = null;
-    if (state.filter === status) $('#appList').innerHTML = '<li class="list-empty">' + esc(fsMessage(err)) + '</li>';
+// One entry per landlord. A landlord linked by the admin to an approved boarding house counts as
+// verified (unless disabled), whether or not they also sent a request.
+function rebuild() {
+  if (!state.requests) return;
+  const entries = new Map(state.requests.map((r) => [r.id, Object.assign({}, r, { raw: r.status })]));
+  state.listing.forEach((houses, email) => {
+    const l = state.landlords.get(email);
+    if (!l) return; // no account yet
+    const e = entries.get(l.uid);
+    if (e && e.status === 'disabled') return;
+    if (e) { Object.assign(e, { status: 'verified', viaListing: true }); return; }
+    entries.set(l.uid, {
+      id: l.uid, uid: l.uid, email: email, name: l.name || [l.firstName, l.lastName].filter(Boolean).join(' '), phone: l.phone || '',
+      status: 'verified', raw: null, viaListing: true
+    });
+  });
+  state.entries = Array.from(entries.values());
+  renderList();
+  watchActive();
+}
+
+// Tell whoever has a landlord open when someone else changes it
+function watchActive() {
+  if (!state.activeId || state.deciding) return;
+  const a = byId(state.activeId);
+  if (!a) {
+    toast('This request is no longer available.');
+    closeDetail(true);
     return;
   }
-  renderList();
+  if (!state.admin && heldByOther(a)) {
+    toast('This request is now being reviewed by another verifier.');
+    closeDetail(true);
+    return;
+  }
+  if (a.status !== state.shown) {
+    toast('This request was just updated. It is now ' + STATUS[a.status].toLowerCase() + '.');
+    renderDetail();
+  }
 }
 
 // Rejected requests are removed automatically 30 days after the decision
@@ -183,9 +205,6 @@ async function removeOldRejections() {
     const old = snap.docs.filter((d) => time(d.data().decidedAt) && time(d.data().decidedAt) < cutoff);
     if (!old.length) return;
     await Promise.all(old.map((d) => removeRequest(d.id)));
-    state.decided.rejected = null;
-    loadCounts();
-    if (state.filter === 'rejected') loadDecided('rejected', true);
   } catch (err) { /* tried again next time */ }
 }
 
@@ -196,23 +215,23 @@ async function removeRequest(id) {
 }
 
 /* ---------- List ---------- */
+// Verifiers don't see requests another verifier is reviewing; the admin sees everything
+const hiddenFromMe = (a) => !state.admin && heldByOther(a);
+
 function renderList() {
-  const visibleOpen = state.open.filter((a) => !heldByOther(a));
-  const counts = {
-    pending: visibleOpen.filter((a) => a.status === 'pending').length,
-    hold: visibleOpen.filter((a) => a.status === 'hold').length,
-    verified: state.counts.verified,
-    rejected: state.counts.rejected
-  };
+  if (!state.requests) return; // still loading
+  // Only pending and on hold show how many are waiting
+  const counts = { pending: 0, hold: 0 };
+  state.entries.forEach((a) => { if (a.status in counts && !hiddenFromMe(a)) counts[a.status]++; });
   document.querySelectorAll('[data-count]').forEach((el) => { el.textContent = counts[el.dataset.count] || ''; });
+  $('#statusCount').textContent = counts[state.filter] || '';
 
   const open = OPEN.includes(state.filter);
-  if (!open && !state.decided[state.filter]) return; // still loading
-  const source = open ? state.open.filter((a) => a.status === state.filter) : state.decided[state.filter];
-  const busy = open ? source.filter(heldByOther).length : 0;
+  const source = state.entries.filter((a) => a.status === state.filter);
+  const busy = source.filter(hiddenFromMe).length;
   const q = state.search.toLowerCase();
   const list = source
-    .filter((a) => !heldByOther(a))
+    .filter((a) => !hiddenFromMe(a))
     .filter((a) => !q || (String(a.name || '') + ' ' + String(a.email || '')).toLowerCase().includes(q))
     // Oldest requests first; newest decisions first
     .sort((a, b) => (open ? time(a.submittedAt) - time(b.submittedAt) : time(b.decidedAt) - time(a.decidedAt)));
@@ -225,29 +244,92 @@ function renderList() {
     return;
   }
   const shown = list.slice(0, state.limit);
-  $('#appList').innerHTML = shown.map((a) =>
-    '<li><button class="app-item' + (a.id === state.activeId ? ' is-active' : '') + '" type="button" data-id="' + esc(a.id) + '">' +
+  $('#appList').innerHTML = shown.map((a) => {
+    const when = open ? 'Submitted ' + esc(T.fmtDate(a.submittedAt))
+      : a.viaListing && !a.decidedAt ? 'Verified through a listing'
+      : esc(T.fmtDate(a.decidedAt));
+    const busyNote = heldByOther(a) ? '<span class="app-item__busy">Being reviewed by ' + esc(a.claimedBy) + '</span>' : '';
+    return '<li><button class="app-item' + (a.id === state.activeId ? ' is-active' : '') + '" type="button" data-id="' + esc(a.id) + '">' +
       '<span class="app-item__name">' + esc(a.name || a.email) + '</span>' +
-      '<span class="app-item__sub">' + esc(a.email) + ' · ' + (open ? 'Submitted ' + esc(T.fmtDate(a.submittedAt)) : esc(T.fmtDate(a.decidedAt))) + '</span>' +
-    '</button></li>').join('') +
+      '<span class="app-item__sub">' + esc(a.email) + ' · ' + when + '</span>' + busyNote +
+    '</button></li>';
+  }).join('') +
     (list.length > shown.length
       ? '<li class="list-more"><button class="btn btn--outline btn--sm" type="button" data-more>Show more (' + (list.length - shown.length) + ')</button></li>'
       : '') + note;
 }
 
-$('.vtabs').addEventListener('click', (e) => {
-  const tab = e.target.closest('.vtab');
-  if (!tab) return;
-  state.filter = tab.dataset.status;
+/* ---------- Status menu ---------- */
+const statusPick = $('#statusPick');
+const statusBtn = $('#statusBtn');
+const statusMenu = $('#statusMenu');
+const statusOpts = [...statusMenu.querySelectorAll('.vstatus__opt')];
+let statusFocus = 0;
+
+function focusStatus(i) {
+  statusFocus = (i + statusOpts.length) % statusOpts.length;
+  statusOpts.forEach((o, n) => o.classList.toggle('is-focus', n === statusFocus));
+  statusMenu.setAttribute('aria-activedescendant', statusOpts[statusFocus].id);
+}
+
+function openStatus() {
+  statusPick.classList.add('is-open');
+  statusBtn.setAttribute('aria-expanded', 'true');
+  focusStatus(statusOpts.findIndex((o) => o.dataset.status === state.filter));
+  statusMenu.focus();
+}
+
+function closeStatus(refocus) {
+  if (!statusPick.classList.contains('is-open')) return;
+  statusPick.classList.remove('is-open');
+  statusBtn.setAttribute('aria-expanded', 'false');
+  statusOpts.forEach((o) => o.classList.remove('is-focus'));
+  if (refocus) statusBtn.focus();
+}
+
+function setStatus(status) {
+  closeStatus(true);
+  if (status === state.filter) return;
+  state.filter = status;
   state.limit = PAGE;
-  document.querySelectorAll('.vtab').forEach((t) => {
-    const on = t === tab;
-    t.classList.toggle('is-active', on);
-    t.setAttribute('aria-selected', String(on));
-  });
-  if (OPEN.includes(state.filter)) renderList();
-  else if (state.decided[state.filter]) renderList();
-  else loadDecided(state.filter);
+  statusOpts.forEach((o) => o.setAttribute('aria-selected', String(o.dataset.status === status)));
+  const name = statusMenu.querySelector('[data-status="' + status + '"] .vstatus__name').textContent;
+  $('#statusName').textContent = name;
+  statusBtn.setAttribute('aria-label', 'Show requests: ' + name);
+  renderList();
+}
+
+statusBtn.addEventListener('click', () => {
+  if (statusPick.classList.contains('is-open')) closeStatus(true);
+  else openStatus();
+});
+statusBtn.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openStatus(); }
+});
+statusMenu.addEventListener('click', (e) => {
+  const opt = e.target.closest('.vstatus__opt');
+  if (opt) setStatus(opt.dataset.status);
+});
+statusMenu.addEventListener('mousemove', (e) => {
+  const opt = e.target.closest('.vstatus__opt');
+  if (opt) focusStatus(statusOpts.indexOf(opt));
+});
+statusMenu.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') focusStatus(statusFocus + 1);
+  else if (e.key === 'ArrowUp') focusStatus(statusFocus - 1);
+  else if (e.key === 'Home') focusStatus(0);
+  else if (e.key === 'End') focusStatus(statusOpts.length - 1);
+  else if (e.key === 'Enter' || e.key === ' ') setStatus(statusOpts[statusFocus].dataset.status);
+  else if (e.key === 'Escape') { e.stopPropagation(); closeStatus(true); }
+  else if (e.key === 'Tab') { closeStatus(false); return; }
+  else return;
+  e.preventDefault();
+});
+statusMenu.addEventListener('focusout', (e) => {
+  if (!statusPick.contains(e.relatedTarget)) closeStatus(false);
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!statusPick.contains(e.target)) closeStatus(false);
 });
 
 $('#listSearch').addEventListener('input', (e) => {
@@ -268,8 +350,7 @@ async function claim(id) {
   return fs.runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) return 'gone';
-    const d = snap.data();
-    if (heldByOther(d) && !state.admin) return 'taken';
+    if (heldByOther(snap.data())) return 'taken';
     tx.update(ref, { claimedBy: state.me, claimedAt: fs.serverTimestamp() });
     return 'ok';
   });
@@ -294,18 +375,22 @@ async function openApp(id) {
   if (!a) return;
   if (state.activeId && state.activeId !== id) await release();
 
-  let result = 'ok';
-  try { result = await claim(id); } catch (err) { toast(fsMessage(err)); return; }
-  if (result !== 'ok') {
-    toast(result === 'taken' ? 'Another verifier is already reviewing this request.' : 'This request is no longer available.');
-    return;
+  // Verifiers reserve the request so two verifiers don't review it at once.
+  // The admin doesn't reserve anything, and a landlord verified through a listing has no request to reserve.
+  if (!state.admin && a.raw) {
+    let result = 'ok';
+    try { result = await claim(id); } catch (err) { toast(fsMessage(err)); return; }
+    if (result !== 'ok') {
+      toast(result === 'taken' ? 'Another verifier is already reviewing this request.' : 'This request is no longer available.');
+      return;
+    }
+    a.claimedBy = state.me;
+    a.claimedAt = new Date();
+    clearInterval(heartbeat);
+    heartbeat = setInterval(() => {
+      if (state.activeId === id) fs.updateDoc(fs.doc(db, 'verifications', id), { claimedAt: fs.serverTimestamp() }).catch(() => {});
+    }, 5 * 60000);
   }
-  a.claimedBy = state.me;
-  a.claimedAt = new Date();
-  clearInterval(heartbeat);
-  heartbeat = setInterval(() => {
-    if (state.activeId === id) fs.updateDoc(fs.doc(db, 'verifications', id), { claimedAt: fs.serverTimestamp() }).catch(() => {});
-  }, 5 * 60000);
 
   state.activeId = id;
   renderList();
@@ -369,15 +454,17 @@ function docCard(f, i) {
 function renderDetail(loading) {
   const a = byId(state.activeId);
   if (!a) return;
+  state.shown = a.status;
   const files = loading ? undefined : state.files.get(a.id);
   const houses = loading ? undefined : state.houses.get(a.id);
   const checks = a.checks || {};
-  const decided = a.status === 'verified' || a.status === 'rejected';
+  const account = a.status === 'verified' || a.status === 'disabled'; // decisions are about the account, not a request
 
   const docs = files === undefined ? LOADING
     : files === null ? '<p class="muted-line">Unable to load the documents.</p>'
-    : !files.length ? '<p class="muted-line">' + (decided ? 'Documents are deleted once a decision is made.' : 'No documents were submitted.') + '</p>'
-    : '<div class="docs">' + files.map(docCard).join('') + '</div>';
+    : files.length ? '<div class="docs">' + files.map(docCard).join('') + '</div>'
+    : a.viaListing && !a.decidedAt ? '<p class="muted-line">Verified through a boarding house approved by the admin. No documents were needed.</p>'
+    : '<p class="muted-line">' + (a.status === 'pending' || a.status === 'hold' ? 'No documents were submitted.' : 'Documents are deleted once a decision is made.') + '</p>';
 
   const list = houses === undefined ? LOADING
     : houses === null ? '<p class="muted-line">Unable to load the boarding houses.</p>'
@@ -398,41 +485,54 @@ function renderDetail(loading) {
     : 'Not provided';
 
   const last = a.decidedAt
-    ? '<p class="decided">Last decision: ' + esc(STATUS[a.status] || a.status) + ' by ' + esc(a.decidedBy || 'a verifier') + ' on ' + esc(T.fmtDate(a.decidedAt)) + '.</p>'
+    ? '<p class="decided">Last decision: ' + esc(STATUS[a.raw] || a.raw) + ' by ' + esc(a.decidedBy || 'a verifier') + ' on ' + esc(T.fmtDate(a.decidedAt)) + '.</p>'
     : '';
+  const busy = heldByOther(a) ? '<p class="review-note">' + icon('clock') + 'Being reviewed by ' + esc(a.claimedBy) + '</p>' : '';
+  const message = a.message
+    ? section('Message from the landlord', '<p class="landlord-message">' + esc(a.message) + '</p>') : '';
 
-  const removable = a.status === 'rejected';
+  const placeholder = {
+    verified: 'Required to disable the account. Example: The business permit has expired.',
+    disabled: 'Example: The landlord sent a renewed business permit.'
+  }[a.status] || 'Required for hold or rejection. Example: The address on the utility bill does not match the boarding house.';
+  const decision = (account ? '' :
+    '<div class="checks">' +
+      '<label class="check"><input type="checkbox" data-check="registration"' + (checks.registration ? ' checked' : '') + '> Business registration checked online</label>' +
+      '<label class="check"><input type="checkbox" data-check="call"' + (checks.call ? ' checked' : '') + '> Landlord contacted by phone</label>' +
+    '</div>') +
+    '<label class="field"><span class="field__label">Note to the landlord</span>' +
+      '<textarea class="note-input" id="noteInput" maxlength="500" placeholder="' + placeholder + '">' + esc(a.note || '') + '</textarea>' +
+    '</label>' + last;
+
+  const actions = a.status === 'verified'
+    ? '<button class="btn btn--danger" type="button" data-act="disable">Disable account</button><span class="spacer"></span>'
+    : a.status === 'disabled'
+      ? '<span class="spacer"></span><button class="btn btn--dark btn--save" type="button" data-act="enable">Enable account</button>'
+      : (a.status === 'rejected'
+          ? '<button class="btn btn--danger" type="button" data-act="remove">Remove</button>'
+          : '<button class="btn btn--danger" type="button" data-act="rejected">Reject</button>') +
+        '<span class="spacer"></span>' +
+        '<button class="btn btn--outline" type="button" data-act="hold"' + (a.status === 'hold' ? ' disabled' : '') + '>Put on hold</button>' +
+        '<button class="btn btn--dark btn--save" type="button" data-act="verified">Verify</button>';
+
   $('#detail').innerHTML =
     '<div class="editor">' +
       '<div class="editor__top">' +
         '<button class="icon-btn editor__back" type="button" data-act="back" aria-label="Back to list">' + icon('back') + '</button>' +
         '<div class="editor__heading"><p class="editor__eyebrow">Landlord</p><h1 class="editor__title">' + esc(a.name || a.email) + '</h1></div>' +
         '<span class="badge badge--' + esc(a.status) + '">' + esc(STATUS[a.status] || a.status) + '</span>' +
-      '</div>' +
+      '</div>' + busy +
       section('Contact details', '<dl class="facts">' +
         fact('Email', '<a href="mailto:' + esc(a.email) + '">' + esc(a.email) + '</a>') +
         fact('Contact number', phone) +
-        fact('Submitted', esc(T.fmtDate(a.submittedAt))) +
+        (a.submittedAt ? fact('Submitted', esc(T.fmtDate(a.submittedAt))) : '') +
       '</dl>') +
+      message +
       section('Documents', docs) +
       section('Business registration', reg) +
       section('Boarding houses', list) +
-      section('Decision',
-        '<div class="checks">' +
-          '<label class="check"><input type="checkbox" data-check="registration"' + (checks.registration ? ' checked' : '') + '> Business registration checked online</label>' +
-          '<label class="check"><input type="checkbox" data-check="call"' + (checks.call ? ' checked' : '') + '> Landlord contacted by phone</label>' +
-        '</div>' +
-        '<label class="field"><span class="field__label">Note to the landlord</span>' +
-          '<textarea class="note-input" id="noteInput" maxlength="500" placeholder="Required for hold or rejection. Example: The address on the utility bill does not match the boarding house.">' + esc(a.note || '') + '</textarea>' +
-        '</label>' + last) +
-      '<div class="editor__actions">' +
-        (removable
-          ? '<button class="btn btn--danger" type="button" data-act="remove">Remove</button>'
-          : '<button class="btn btn--danger" type="button" data-act="rejected">Reject</button>') +
-        '<span class="spacer"></span>' +
-        '<button class="btn btn--outline" type="button" data-act="hold"' + (a.status === 'hold' ? ' disabled' : '') + '>Put on hold</button>' +
-        '<button class="btn btn--dark btn--save" type="button" data-act="verified"' + (a.status === 'verified' ? ' disabled' : '') + '>Verify</button>' +
-      '</div>' +
+      section(account ? 'Account' : 'Decision', decision) +
+      '<div class="editor__actions">' + actions + '</div>' +
     '</div>';
 }
 
@@ -451,64 +551,98 @@ function openFile(f) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-// After a decision, reload the decided lists and counts (pending and on hold update live)
-function refreshDecided() {
-  state.decided.verified = null;
-  state.decided.rejected = null;
-  loadCounts();
-  if (!OPEN.includes(state.filter)) loadDecided(state.filter, true);
-}
+const DONE = {
+  verified: (n) => n + ' has been verified.',
+  hold: (n) => n + '’s request has been placed on hold.',
+  rejected: (n) => n + '’s request has been rejected.',
+  disable: (n) => n + '’s account has been disabled.',
+  enable: (n) => n + '’s account has been enabled.'
+};
 
-async function decide(status, btn) {
+// act: verified, hold, rejected, disable or enable
+async function decide(act, btn) {
   const a = byId(state.activeId);
   if (!a) return;
+  const status = { disable: 'disabled', enable: 'verified' }[act] || act;
   const note = $('#noteInput').value.trim();
-  const checks = {
+  const checks = $('[data-check="registration"]') ? {
     registration: $('[data-check="registration"]').checked,
     call: $('[data-check="call"]').checked
-  };
-  if ((status === 'hold' || status === 'rejected') && !note) {
-    toast('Please add a note explaining what the landlord needs to provide.');
+  } : null;
+  if ((act === 'hold' || act === 'rejected' || act === 'disable') && !note) {
+    toast(act === 'disable' ? 'Please add a note explaining why the account is being disabled.' : 'Please add a note explaining what the landlord needs to provide.');
     $('#noteInput').focus();
     return;
   }
   const name = a.name || a.email;
-  const waiting = (state.houses.get(a.id) || []).filter((h) => (h.status || 'approved') === 'pending');
+  const known = state.houses.get(a.id) || [];
+  const waiting = known.filter((h) => (h.status || 'approved') === 'pending');
+  const published = known.filter((h) => (h.status || 'approved') === 'approved');
 
-  if (status === 'verified') {
-    const ok = await T.confirm({
+  const ask = {
+    verified: {
       title: 'Verify ' + name + '?',
       text: (waiting.length
         ? plural(waiting.length, 'pending boarding house') + ' and all future listings will be published immediately.'
-        : 'Future listings from this landlord will be published immediately.') +
-        ' The submitted documents will be deleted.',
+        : 'Future listings from this landlord will be published immediately.') + ' The submitted documents will be deleted.',
       ok: 'Verify', icon: 'shield'
-    });
-    if (!ok) return;
-  }
-  if (status === 'rejected') {
-    const ok = await T.confirm({
+    },
+    rejected: {
       title: 'Reject ' + name + '?',
       text: 'The landlord will see your note and may submit new documents. The submitted documents will be deleted.',
       ok: 'Reject', danger: true, icon: 'alert'
-    });
-    if (!ok) return;
-  }
+    },
+    disable: {
+      title: 'Disable ' + name + '?',
+      text: (published.length ? plural(published.length, 'published boarding house') + ' will be taken off the map. ' : '') +
+        'The landlord will see your note and must submit new documents to be verified again.',
+      ok: 'Disable', danger: true, icon: 'alert'
+    },
+    enable: {
+      title: 'Enable ' + name + '?',
+      text: waiting.length
+        ? plural(waiting.length, 'pending boarding house') + ' will be published.'
+        : 'Future listings from this landlord will be published immediately.',
+      ok: 'Enable', icon: 'shield'
+    }
+  }[act];
+  if (ask && !(await T.confirm(ask))) return;
 
   setBusy(btn, true, 'Saving…');
+  state.deciding = true;
   try {
-    const batch = fs.writeBatch(db);
-    batch.update(fs.doc(db, 'verifications', a.id), {
-      status: status, note: note, checks: checks, decidedAt: fs.serverTimestamp(), decidedBy: state.me,
-      claimedBy: null, claimedAt: null
+    // Listings change with the account: verifying or enabling publishes the waiting ones, disabling hides the published ones
+    const houses = status === 'verified' || status === 'disabled' ? await housesOf(a.email) : [];
+    const toPublish = status === 'verified' ? houses.filter((h) => h.status === 'pending') : [];
+    const toHide = status === 'disabled' ? houses.filter((h) => (h.status || 'approved') === 'approved') : [];
+    const ref = fs.doc(db, 'verifications', a.id);
+
+    // Whoever decides first wins
+    const result = await fs.runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if ((snap.exists() ? snap.data().status : null) !== a.raw) return 'changed';
+      if (snap.exists()) {
+        const data = { status: status, note: note, decidedAt: fs.serverTimestamp(), decidedBy: state.me, claimedBy: null, claimedAt: null };
+        if (checks) data.checks = checks;
+        tx.update(ref, data);
+      } else {
+        // Verified through a listing: there is no request yet
+        tx.set(ref, { uid: a.id, email: a.email, name: a.name || '', phone: a.phone || '', status: status, note: note, decidedAt: fs.serverTimestamp(), decidedBy: state.me });
+      }
+      toPublish.forEach((h) => tx.update(fs.doc(db, HOUSES, h.id), { status: 'approved' }));
+      toHide.forEach((h) => tx.update(fs.doc(db, HOUSES, h.id), { status: 'pending' }));
+      // A disabled landlord is no longer verified through their listings
+      if (status === 'disabled' && state.listing.has(a.email)) tx.delete(fs.doc(db, 'adminVerified', a.email));
+      return 'ok';
     });
-    if (status === 'verified') waiting.forEach((h) => batch.update(fs.doc(db, HOUSES, h.id), { status: 'approved' }));
-    await batch.commit();
+    if (result === 'changed') {
+      toast('Someone else has just updated this request. Please review it again.');
+      setBusy(btn, false);
+      renderDetail();
+      return;
+    }
     clearInterval(heartbeat);
     heartbeat = null;
-
-    Object.assign(a, { status: status, note: note, checks: checks, decidedAt: new Date(), decidedBy: state.me, claimedBy: null });
-    if (status === 'verified') waiting.forEach((h) => { h.status = 'approved'; });
 
     // Documents are only kept while a request is open
     if (status !== 'hold') {
@@ -520,12 +654,13 @@ async function decide(status, btn) {
         toast('The decision was saved, but the documents could not be deleted. Please try again later.');
       }
     }
-    toast({ verified: name + ' has been verified.', hold: name + '’s request has been placed on hold.', rejected: name + '’s request has been rejected.' }[status]);
+    toast(DONE[act](name));
     closeDetail(true);
-    refreshDecided();
   } catch (err) {
     toast(fsMessage(err));
     setBusy(btn, false);
+  } finally {
+    state.deciding = false;
   }
 }
 
@@ -539,16 +674,18 @@ async function removeCurrent(btn) {
   });
   if (!ok) return;
   setBusy(btn, true, 'Removing…');
+  state.deciding = true;
   try {
     await removeRequest(a.id);
     clearInterval(heartbeat);
     heartbeat = null;
     toast('The request has been removed.');
     closeDetail(true);
-    refreshDecided();
   } catch (err) {
     toast(fsMessage(err));
     setBusy(btn, false);
+  } finally {
+    state.deciding = false;
   }
 }
 

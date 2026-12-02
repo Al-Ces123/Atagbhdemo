@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="robots" content="noindex">
+  <title>School list · TAGBH</title>
+  <link rel="icon" href="img/favicon.ico" sizes="32x32">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/forms.css">
+  <link rel="stylesheet" href="css/schools.css">
+</head>
+<body class="page-schools" data-guard>
+
+  <header class="app-header">
+    <a class="brand" href="index.html">TAGBH</a>
+    <span class="app-tag">Admin</span>
+    <div class="app-header__right">
+      <div class="app-header__right" id="userBox" hidden>
+        <span class="app-user" id="userEmail"></span>
+      </div>
+      <button class="burger" id="burger" type="button" aria-label="Open menu" aria-controls="menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="view view--center" id="loadingView">
+      <div class="loading" id="loadingBox"><span class="spinner"></span></div>
+    </section>
+
+    <section class="view view--center" id="setupView" hidden>
+      <div class="card">
+        <h1>Connect Firebase</h1>
+        <p class="muted">The school list is saved in Firebase. Add your Firebase settings to <code>js/config.js</code> first.</p>
+      </div>
+    </section>
+
+    <section class="view view--center" id="loginView" hidden>
+      <div class="card">
+        <h1>Administrator access only</h1>
+        <p class="muted">Log in on the admin page, then open the school list again.</p>
+        <a class="btn btn--dark btn--block" href="admin.html">Go to the admin page</a>
+      </div>
+    </section>
+
+    <section class="view view--center" id="deniedView" hidden>
+      <div class="card">
+        <h1>Administrator access only</h1>
+        <p class="muted">This account does not have access to the school list.</p>
+        <a class="btn btn--dark btn--block" href="index.html">Go to the map</a>
+      </div>
+    </section>
+
+    <section class="view sl" id="appView" hidden>
+      <div class="sl__head">
+        <h1 class="sl__title">School list</h1>
+        <p class="sl__lead">Students search this list on the map. It comes from OpenStreetMap, so schools don’t have to be typed in one by one.</p>
+      </div>
+
+      <div class="sl-stats" id="stats"></div>
+
+      <section class="sl-card">
+        <div class="sl-card__text">
+          <h2>Update from OpenStreetMap</h2>
+          <p>Downloads every university and college in the Philippines and replaces the current list. It takes about a minute. The Tagbilaran schools in <code>js/data.js</code> always appear first.</p>
+        </div>
+        <button class="btn btn--dark sl-update" id="updateBtn" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span>Update list</span>
+        </button>
+        <div class="sl-progress" id="progress" role="status" hidden>
+          <span class="spinner spinner--sm"></span><span id="progressText"></span>
+        </div>
+      </section>
+
+      <section class="sl-card sl-card--try">
+        <h2>Try the search</h2>
+        <label class="sl-search">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="tryInput" type="search" placeholder="For example: UB, BISU or Santo Tomas" autocomplete="off" spellcheck="false" aria-label="Try the school search">
+        </label>
+        <ul class="sl-results" id="tryResults" aria-live="polite"></ul>
+      </section>
+
+      <p class="sl-note">Is a school missing or in the wrong place? Fix it on <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">openstreetmap.org</a> with a free account, then update the list here. Changes there can take a few hours to appear.</p>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/fallback.js" data-ready="TAGBH_SCHOOLS_READY"></script>
+  <script src="js/data.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/school-search.js"></script>
+  <script type="module" src="js/session.js"></script>
+  <script type="module" src="js/schools.js"></script>
+</body>
+</html>

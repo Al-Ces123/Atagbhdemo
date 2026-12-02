@@ -26,7 +26,6 @@
       <div class="app-header__right" id="userBox" hidden>
         <span class="app-user" id="userEmail"></span>
         <button class="btn btn--outline btn--sm" id="verifiersBtn" type="button" hidden>Verifiers</button>
-        <button class="btn btn--outline btn--sm" id="signOutBtn" type="button">Log out</button>
       </div>
       <button class="burger" id="burger" type="button" aria-label="Open menu" aria-controls="menu" aria-expanded="false">
         <span></span><span></span><span></span>
@@ -71,11 +70,19 @@
             <input type="search" id="listSearch" placeholder="Search by name or email" autocomplete="off" aria-label="Search landlords">
           </label>
         </div>
-        <div class="vtabs" role="tablist" aria-label="Show">
-          <button class="vtab is-active" type="button" role="tab" aria-selected="true" data-status="pending">Pending <span data-count="pending"></span></button>
-          <button class="vtab" type="button" role="tab" aria-selected="false" data-status="hold">On hold <span data-count="hold"></span></button>
-          <button class="vtab" type="button" role="tab" aria-selected="false" data-status="verified">Verified <span data-count="verified"></span></button>
-          <button class="vtab" type="button" role="tab" aria-selected="false" data-status="rejected">Rejected <span data-count="rejected"></span></button>
+        <div class="vstatus" id="statusPick">
+          <button class="vstatus__btn" type="button" id="statusBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="statusMenu" aria-label="Show requests: Pending">
+            <span class="vstatus__name" id="statusName">Pending</span>
+            <span class="vstatus__count" id="statusCount"></span>
+            <svg class="icon vstatus__caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <ul class="vstatus__menu" id="statusMenu" role="listbox" aria-label="Show requests" tabindex="-1">
+            <li class="vstatus__opt" role="option" id="statusOpt-pending" data-status="pending" aria-selected="true"><span class="vstatus__name">Pending</span><span class="vstatus__count" data-count="pending"></span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>
+            <li class="vstatus__opt" role="option" id="statusOpt-hold" data-status="hold" aria-selected="false"><span class="vstatus__name">On hold</span><span class="vstatus__count" data-count="hold"></span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>
+            <li class="vstatus__opt" role="option" id="statusOpt-verified" data-status="verified" aria-selected="false"><span class="vstatus__name">Verified</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>
+            <li class="vstatus__opt" role="option" id="statusOpt-disabled" data-status="disabled" aria-selected="false"><span class="vstatus__name">Disabled</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>
+            <li class="vstatus__opt" role="option" id="statusOpt-rejected" data-status="rejected" aria-selected="false"><span class="vstatus__name">Rejected</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>
+          </ul>
         </div>
         <ul class="app-list" id="appList" aria-label="Landlords"></ul>
       </aside>
@@ -118,14 +125,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script>
-    // If Firebase can't load (offline, or the page was opened by double-clicking the file)
-    setTimeout(function () {
-      if (window.TAGBH_VERIFY_READY) return;
-      document.getElementById('loadingBox').innerHTML =
-        '<p class="muted">This page could not be loaded. Please check your internet connection and open the page through your website or a local server.</p>';
-    }, 8000);
-  </script>
+  <script src="js/fallback.js" data-ready="TAGBH_VERIFY_READY"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js"></script>
   <script type="module" src="js/session.js"></script>

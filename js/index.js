@@ -136,11 +136,31 @@
     if (pin) pin.classList.toggle('is-active', on);
   }
 
+  // The selected pin leaves its group, so it stays on screen at every zoom level.
+  // It goes back into the groups when another pin is chosen or the details close.
+  let detached = null; // { id, marker }
+
+  function attachBack() {
+    if (!detached) return;
+    const d = detached;
+    detached = null;
+    map.removeLayer(d.marker);
+    if (passes(byId.get(d.id))) cluster.addLayer(d.marker);
+  }
+
   function markActive(id) {
     if (state.activeId && state.activeId !== id) setPinActive(state.activeId, false);
     state.activeId = id;
+    if (detached && detached.id !== id) attachBack();
     mapEl.classList.toggle('has-selection', !!id);
-    if (id) setPinActive(id, true);
+    if (!id) return;
+    const m = markers.get(id);
+    if (!detached) {
+      if (cluster.hasLayer(m)) cluster.removeLayer(m);
+      m.addTo(map);
+      detached = { id: id, marker: m };
+    }
+    setPinActive(id, true);
   }
 
   /* ---------- Filters ---------- */
@@ -156,7 +176,7 @@
   function applyFilters() {
     const visible = HOUSES.filter(passes);
     cluster.clearLayers();
-    cluster.addLayers(visible.map((h) => markers.get(h.id)));
+    cluster.addLayers(visible.filter((h) => !detached || h.id !== detached.id).map((h) => markers.get(h.id)));
     animateCount(visible.length);
     if (state.activeId && !visible.some((h) => h.id === state.activeId)) closeDetails();
     return visible;
@@ -307,23 +327,30 @@
     dropdowns.forEach((d) => { if (d !== except) d.close(); });
   }
 
-  // Universities first, then colleges ("type": "college" in js/data.js)
-  const schoolItems = (colleges, group) => UNIS
-    .filter((u) => (u.type === 'college') === colleges)
-    .map((u) => ({ label: u.name, sub: u.area, short: u.short, value: u, group: group }));
-
-  const ddUni = createDropdown($('#ddUniversity'),
-    [{ label: 'All schools', value: null }]
-      .concat(schoolItems(false, 'Universities'))
-      .concat(schoolItems(true, 'Colleges')),
-    setUniversity);
+  // Type-to-search for schools (js/school-search.js). Schools outside the map's area are listed
+  // but can't be chosen yet; boarding houses are only listed in Tagbilaran City for now.
+  const schoolPicker = window.TAGBH_SCHOOLS.picker({
+    root: $('#schoolPicker'),
+    local: UNIS,
+    inArea: (lat, lng) => CITY_BOUNDS.contains(L.latLng(lat, lng)),
+    load: window.TAGBH_DB && window.TAGBH_DB.schools ? () => window.TAGBH_DB.schools() : null,
+    onOpen: () => {
+      closeDropdowns();
+      closeSearch();
+      clearTimeout(toastTimer);
+      $('#toast').classList.remove('is-show');
+    },
+    onSelect: setUniversity,
+    onOutside: (s) => toast(s.name + ' is outside Tagbilaran City. TAGBH lists boarding houses in Tagbilaran City for now.')
+  });
+  dropdowns.push(schoolPicker);
 
   const ddBudget = createDropdown($('#ddBudget'),
     BUDGETS.map((b) => ({ label: b.label, short: b.short, value: b })),
     setBudget);
 
   function resetFilters() {
-    ddUni.set(0, true);
+    schoolPicker.set(null, true);
     ddBudget.set(0, true);
     state.university = null;
     state.budget = BUDGETS[0];
@@ -478,10 +505,21 @@
     let i = 0;
     const a = () => ' d-anim" style="--i:' + (i++);
 
+    let photo = '';
+    if (h.photo && h.photo.v && window.TAGBH_DB) {
+      const info = photoCache.get(h.id + ':' + h.photo.v);
+      if (info !== null) {
+        photo = '<div class="d-photo' + (info ? '' : ' photo-wait') + a() + '" id="dPhoto">' +
+          (info ? '<img class="cover-photo" src="' + esc(info.url) + '" alt="Photo of ' + esc(h.name) + '" style="' + T.photoStyle(h.photo) + '">' : '') +
+        '</div>';
+      }
+    }
+
     return '' +
       '<p class="d-eyebrow' + a() + '">' + esc(h.barangay) + ' · Tagbilaran City</p>' +
       '<h2 class="d-title' + a() + '" id="detailsName">' + esc(h.name) + '</h2>' +
       '<span class="d-status' + a() + '" data-status="' + status + '"><i></i>' + statusText + '</span>' +
+      photo +
       '<ul class="d-facts">' +
         facts.map((f) =>
           '<li class="d-fact' + a() + '">' +
@@ -500,6 +538,22 @@
   /* ---------- Ratings + reviews ---------- */
   const T = window.TAGBH;
   const reviewsCache = new Map();
+  const photoCache = new Map(); // "id:version" → { url, w, h } or null
+
+  function loadPhoto(h) {
+    const box = document.getElementById('dPhoto');
+    if (!box || !box.classList.contains('photo-wait')) return;
+    const key = h.id + ':' + h.photo.v;
+    window.TAGBH_DB.photo(h.id, h.photo.v).then((info) => {
+      photoCache.set(key, info || null);
+      if (!box.isConnected) return;
+      if (!info) { box.remove(); return; }
+      box.innerHTML = '<img class="cover-photo is-in" src="' + esc(info.url) + '" alt="Photo of ' + esc(h.name) + '" style="' + T.photoStyle(h.photo) + '">';
+      box.classList.remove('photo-wait');
+    }).catch(() => {
+      if (box.isConnected) box.remove();
+    });
+  }
 
   // Reviews come from Firebase (js/index-data.js). Without Firebase there are none.
   function getReviews(id) {
@@ -626,6 +680,7 @@
     detailsBody.dataset.view = 'info';
     detailsBody.innerHTML = renderDetails(h);
     if (!keepScroll) detailsBody.scrollTop = 0;
+    loadPhoto(h);
     getReviews(h.id).then((reviews) => {
       const el = document.getElementById('dRating');
       if (!el || state.activeId !== h.id || detailsBody.dataset.view !== 'info') return;
@@ -928,10 +983,7 @@
     const m = markers.get(id);
     markActive(id);
     openDetails(h);
-    cluster.zoomToShowLayer(m, () => {
-      markActive(id);
-      flyToOffset(m.getLatLng(), Math.max(map.getZoom(), 17));
-    });
+    flyToOffset(m.getLatLng(), Math.max(map.getZoom(), 17));
   }
 
   /* ---------- Map controls ---------- */
@@ -1071,5 +1123,14 @@
       document.removeEventListener('tagbh:user', once);
       go();
     });
+  })();
+
+  // Opened from "View on map" on the Browse page
+  (function openLinkedHouse() {
+    const id = new URLSearchParams(location.search).get('house');
+    if (!id) return;
+    history.replaceState(null, '', location.pathname);
+    if (byId.has(id)) setTimeout(() => selectHouse(id), 300);
+    else toast('This boarding house is no longer listed.');
   })();
 })();

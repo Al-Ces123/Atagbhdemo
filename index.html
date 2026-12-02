@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/index.css">
@@ -27,12 +27,26 @@
     <a class="brand-chip" href="index.html" aria-label="TAGBH home">TAGBH</a>
 
     <div class="filters" role="toolbar" aria-label="Filters">
-      <div class="dd" id="ddUniversity">
-        <button class="chip dd__toggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="ddUniversityMenu">
+      <div class="sp" id="schoolPicker">
+        <button class="chip sp__toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="schoolPanel" aria-label="Choose your school">
           <span class="chip__label" data-default="University">University</span>
           <svg class="chip__caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
-        <ul class="dd__menu" id="ddUniversityMenu" role="listbox" aria-label="University"></ul>
+        <div class="sp__panel" id="schoolPanel" role="dialog" aria-label="Find your school">
+          <div class="sp__field">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input class="sp__input" type="search" placeholder="Search for your school" autocomplete="off" spellcheck="false" enterkeyhint="search"
+                   role="combobox" aria-expanded="true" aria-controls="schoolResults" aria-autocomplete="list" aria-label="Search for your school">
+            <button class="sp__clear" type="button" aria-label="Clear search" hidden>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <ul class="sp__list" id="schoolResults" role="listbox" aria-label="Schools"></ul>
+          <p class="sp__foot">
+            <span>Can’t find your school? <a href="contact.html">Let us know</a></span>
+            <a class="sp__credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" hidden>© OpenStreetMap</a>
+          </p>
+        </div>
       </div>
 
       <div class="dd" id="ddBudget">
@@ -102,11 +116,12 @@
 
   <noscript><p class="map-error">JavaScript is required to use the map. Please enable it in your browser settings.</p></noscript>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
   <script src="js/data.js"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/school-search.js"></script>
   <script type="module" src="js/session.js"></script>
   <!-- Loads Firebase data (if set up), then starts js/index.js -->
   <script type="module" src="js/index-data.js"></script>

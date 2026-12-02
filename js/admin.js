@@ -1,8 +1,9 @@
 import { app, db, fs, isConfigured, HOUSES } from './firebase.js';
 import {
-  getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendEmailVerification
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { createHouseForm, DEFAULT_CENTER } from './house-form.js';
+import { PHOTOS } from './photos.js';
 import { isAdmin } from './roles.js';
 
 window.TAGBH_ADMIN_READY = true;
@@ -32,11 +33,11 @@ function toast(msg) {
   void t.offsetWidth;
   t.classList.add('is-show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('is-show'), 3200);
+  toastTimer = setTimeout(() => t.classList.remove('is-show'), msg.length > 90 ? 5200 : 3200);
 }
 
 function show(viewId) {
-  ['loadingView', 'setupView', 'loginView', 'deniedView', 'appView'].forEach((id) => { $('#' + id).hidden = id !== viewId; });
+  ['loadingView', 'setupView', 'loginView', 'confirmView', 'deniedView', 'appView'].forEach((id) => { $('#' + id).hidden = id !== viewId; });
   // The header's tag, email and buttons only show once the account is allowed in
   document.body.classList.toggle('is-allowed', viewId === 'appView');
 }
@@ -84,22 +85,56 @@ async function confirmDiscard() {
 /* ---------- Sign in / out ---------- */
 function initAuth() {
   auth = getAuth(app);
+  let wasSignedIn = false;
 
   onAuthStateChanged(auth, async (user) => {
     if (!user) {
       $('#userBox').hidden = true;
       show('loginView');
+      if (wasSignedIn) toast('You have been logged out.');
+      wasSignedIn = false;
       setTimeout(() => $('#loginEmail').focus(), 60);
       return;
     }
+    wasSignedIn = true;
     $('#userEmail').textContent = user.email || '';
     $('#userBox').hidden = false;
+    // The database only accepts the admin once their email address is confirmed
+    if (!user.emailVerified) {
+      $('#confirmEmail').textContent = user.email || '';
+      show('confirmView');
+      return;
+    }
+    await openAdmin();
+  });
+
+  async function openAdmin() {
     show('loadingView');
     // The database decides who the admin is (the email in firestore.rules)
     if (!(await isAdmin())) { show('deniedView'); return; }
     show('appView');
     loadHouses();
+  }
+
+  $('#confirmSend').addEventListener('click', async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    try {
+      await sendEmailVerification(user);
+      toast('A confirmation link has been sent to ' + user.email + '.');
+    } catch (err) {
+      toast(err && err.code === 'auth/too-many-requests' ? 'Too many attempts. Please wait a moment and try again.' : 'The link could not be sent. Please try again.');
+    }
   });
+  $('#confirmDone').addEventListener('click', async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    await user.reload().catch(() => {});
+    if (!user.emailVerified) { toast('Your email address has not been confirmed yet. Open the link in your inbox, then try again.'); return; }
+    await user.getIdToken(true); // so the database sees the confirmed email
+    await openAdmin();
+  });
+  $('#confirmOut').addEventListener('click', () => signOut(auth));
 
   $('#deniedOut').addEventListener('click', () => signOut(auth));
 
@@ -121,20 +156,12 @@ function initAuth() {
     }
   });
 
-  $('#signOutBtn').addEventListener('click', async () => {
-    const ok = await T.confirm({
-      title: 'Log out?',
-      text: hf.isDirty()
-        ? 'Unsaved changes will be lost.'
-        : 'You will need to log in again to manage TAGBH.',
-      ok: 'Log out', icon: 'logout'
-    });
-    if (!ok) return;
+  // Logging out from the menu
+  window.TAGBH_SIGNOUT_NOTE = () => (hf.isDirty() ? 'Unsaved changes will be lost.' : 'You will need to log in again to manage TAGBH.');
+  window.TAGBH_BEFORE_SIGNOUT = () => {
     hf.markClean();
     closeEditor();
-    await signOut(auth);
-    toast('You have been logged out.');
-  });
+  };
 }
 
 /* ---------- List ---------- */
@@ -162,6 +189,8 @@ async function loadHouses() {
       return h;
     });
     moveOwnerEmails(owners);
+    fillMissingStatus();
+    syncVerifiedLandlords().catch(verifyWarning);
     sortHouses();
     $('#importBanner').hidden = state.houses.length > 0;
     renderList();
@@ -191,10 +220,76 @@ async function moveOwnerEmails(owners) {
   }
 }
 
+// The map loads only listings marked approved. Older listings saved before statuses
+// existed count as approved, so mark them once.
+async function fillMissingStatus() {
+  const old = state.houses.filter((h) => !h.status);
+  if (!old.length) return;
+  try {
+    for (let i = 0; i < old.length; i += 400) {
+      const batch = fs.writeBatch(db);
+      old.slice(i, i + 400).forEach((h) => batch.update(fs.doc(db, HOUSES, h.id), { status: 'approved' }));
+      await batch.commit();
+    }
+    old.forEach((h) => { h.status = 'approved'; });
+  } catch (err) {
+    console.warn('TAGBH: listing statuses not filled in yet.', err);
+  }
+}
+
+/* ---------- Landlords verified through their listings ---------- */
+// A landlord linked to an approved boarding house is verified without sending documents.
+// adminVerified/{email} lists their approved boarding houses and follows every change made here.
+const ADMIN_VERIFIED = 'adminVerified';
+let verifiedByAdmin = null; // email → approved house ids, as saved
+
+function approvedOwners() {
+  const map = new Map();
+  state.houses.forEach((h) => {
+    if (!h.ownerEmail || statusOf(h) !== 'approved') return;
+    const email = String(h.ownerEmail).toLowerCase();
+    map.set(email, (map.get(email) || []).concat(h.id).sort());
+  });
+  return map;
+}
+
+// Saves the changes and returns the emails that became verified
+async function syncVerifiedLandlords() {
+  if (!verifiedByAdmin) {
+    const snap = await fs.getDocs(fs.collection(db, ADMIN_VERIFIED));
+    verifiedByAdmin = new Map(snap.docs.map((d) => [d.id, (d.data().houses || []).slice().sort()]));
+  }
+  const want = approvedOwners();
+  const writes = [];
+  want.forEach((ids, email) => {
+    const had = verifiedByAdmin.get(email);
+    if (!had || had.join() !== ids.join()) writes.push({ email: email, ids: ids });
+  });
+  verifiedByAdmin.forEach((ids, email) => { if (!want.has(email)) writes.push({ email: email, ids: null }); });
+  for (let i = 0; i < writes.length; i += 400) {
+    const batch = fs.writeBatch(db);
+    writes.slice(i, i + 400).forEach((w) => {
+      const ref = fs.doc(db, ADMIN_VERIFIED, w.email);
+      if (w.ids) batch.set(ref, { houses: w.ids, updatedAt: fs.serverTimestamp() });
+      else batch.delete(ref);
+    });
+    await batch.commit();
+  }
+  const added = writes.filter((w) => w.ids && !verifiedByAdmin.has(w.email)).map((w) => w.email);
+  verifiedByAdmin = want;
+  return added;
+}
+
+function verifyWarning(err) {
+  console.warn('TAGBH: landlord verification was not updated.', err);
+  toast('Landlord verification could not be updated. Publish the latest firestore.rules, then reload this page.');
+}
+
 function matchesFilter(h, filter) {
   if (filter === 'pending') return statusOf(h) === 'pending';
   if (filter === 'missing') return isIncomplete(h);
   if (filter === 'unowned') return !h.ownerEmail;
+  if (filter === 'nophoto') return !(h.photo && h.photo.v);
   return true;
 }
 
@@ -236,7 +331,8 @@ function refreshEditorChrome() {
   $('#editorMode').textContent = state.isNew ? 'New boarding house' : 'Edit boarding house';
   $('#editorTitle').textContent = state.isNew ? (hf.fields.name.value.trim() || 'Add a boarding house') : h.name;
   $('#deleteBtn').hidden = state.isNew;
-  $('#discardBtn').textContent = state.isNew ? 'Cancel' : 'Discard changes';
+  $('#dangerZone').hidden = state.isNew;
+  $('#discardBtn').textContent = state.isNew ? 'Cancel' : 'Discard';
   $('#approveBar').hidden = state.isNew || statusOf(h) !== 'pending';
   $('#editorUpdated').textContent = h.updated ? 'Last updated ' + h.updated : 'Not yet updated';
 }
@@ -287,6 +383,7 @@ function closeEditor() {
 async function save(e) {
   e.preventDefault();
   if (!state.current) return;
+  if (hf.photo.busy()) { toast('Please wait until the photo is ready.'); return; }
   const { data, errors } = hf.read();
   hf.showErrors(errors);
   if (Object.keys(errors).length) {
@@ -306,11 +403,13 @@ async function save(e) {
     data.updated = today();
     if (wasNew) { data.views = 0; data.createdAt = fs.serverTimestamp(); }
     const batch = fs.writeBatch(db);
+    hf.photo.write(batch, id, data);
     // merge keeps fields the form doesn't show (views, createdAt)
     batch.set(fs.doc(db, HOUSES, id), data, { merge: true });
     if (owner) batch.set(fs.doc(db, 'owners', id), { email: owner });
     else if (!wasNew) batch.delete(fs.doc(db, 'owners', id));
     await batch.commit();
+    hf.photo.committed(id, data);
 
     const saved = Object.assign({}, state.current, data, { id: id, ownerEmail: owner });
     if (wasNew) saved.createdAt = new Date();
@@ -326,10 +425,20 @@ async function save(e) {
     $('#importBanner').hidden = true;
     renderList();
 
-    if (wasNew) toast('The boarding house has been added.');
-    else if (before !== 'approved' && statusOf(saved) === 'approved') toast('The listing has been approved and published.');
-    else if (before !== 'rejected' && statusOf(saved) === 'rejected') toast('The listing has been marked as not approved.');
-    else toast('Your changes have been saved.');
+    let msg = 'Your changes have been saved.';
+    if (wasNew) msg = 'The boarding house has been added.';
+    else if (before !== 'approved' && statusOf(saved) === 'approved') msg = 'The listing has been approved and published.';
+    else if (before !== 'rejected' && statusOf(saved) === 'rejected') msg = 'The listing has been marked as not approved.';
+    let verified = [];
+    try {
+      verified = await syncVerifiedLandlords();
+    } catch (err) {
+      console.warn('TAGBH: landlord verification was not updated.', err);
+      toast(msg + ' Landlord verification could not be updated. Publish the latest firestore.rules, then reload this page.');
+      return;
+    }
+    if (verified.length) msg += ' ' + verified.join(', ') + ' is now a verified landlord.';
+    toast(msg);
   } catch (err) {
     toast(fsMessage(err));
   } finally {
@@ -342,26 +451,28 @@ function setStatusAndSave(status) {
   form.requestSubmit();
 }
 
-async function removeCurrent() {
+async function removeCurrent(e) {
+  const btn = (e && e.currentTarget) || $('#deleteBtn');
   const h = state.current;
   if (!h || !h.id) return;
   const ok = await T.confirm({
     title: 'Delete this boarding house?',
-    text: '“' + h.name + '” will be removed from the map. This cannot be undone.',
+    text: '“' + h.name + '” will be removed from the map, along with its photo. This cannot be undone.',
     ok: 'Delete', danger: true
   });
   if (!ok) return;
-  const btn = $('#deleteBtn');
   setBusy(btn, true, 'Deleting…');
   try {
     const batch = fs.writeBatch(db);
     batch.delete(fs.doc(db, HOUSES, h.id));
     batch.delete(fs.doc(db, 'owners', h.id));
+    batch.delete(fs.doc(db, PHOTOS, h.id));
     await batch.commit();
     state.houses = state.houses.filter((x) => x.id !== h.id);
     hf.markClean();
     closeEditor();
     toast(h.name + ' has been deleted.');
+    syncVerifiedLandlords().catch(verifyWarning);
   } catch (err) {
     toast(fsMessage(err));
   } finally {
@@ -428,6 +539,7 @@ $('#rejectBtn').addEventListener('click', async () => {
   if (ok) setStatusAndSave('rejected');
 });
 $('#deleteBtn').addEventListener('click', removeCurrent);
+$('#deleteZoneBtn').addEventListener('click', removeCurrent);
 $('#discardBtn').addEventListener('click', async () => {
   if (state.isNew) { if (await confirmDiscard()) { hf.markClean(); closeEditor(); } return; }
   if (!hf.isDirty()) { toast('There are no changes to discard.'); return; }

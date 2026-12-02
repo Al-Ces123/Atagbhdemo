@@ -9,7 +9,8 @@ async function loadFromFirebase() {
 
   try {
     const { db, fs, HOUSES } = await withTimeout(import('./firebase.js'), 8000);
-    const snap = await withTimeout(fs.getDocs(fs.collection(db, HOUSES)), 8000);
+    // Only published listings, so listings waiting for approval never slow the map down
+    const snap = await withTimeout(fs.getDocs(fs.query(fs.collection(db, HOUSES), fs.where('status', '==', 'approved'))), 8000);
     if (snap.empty) return; // nothing imported yet → keep js/data.js
 
     window.TAGBH_DATA.houses = snap.docs
@@ -22,6 +23,14 @@ async function loadFromFirebase() {
       trackView(id) {
         import('./views.js').then((m) => m.countView(id))
           .catch((err) => console.warn('TAGBH: view not counted.', err));
+      },
+      // Every university and college in the Philippines (saved by the admin on the School list page)
+      schools() {
+        return import('./school-list.js').then((m) => withTimeout(m.loadSchools(), 20000));
+      },
+      // The listing photo ({ url, w, h }, or null), loaded only when a boarding house is opened
+      photo(id, v) {
+        return import('./photos.js').then((m) => withTimeout(m.photoURL(id, v), 10000));
       },
       reviews(id) {
         return withTimeout(fs.getDocs(fs.collection(db, HOUSES, id, 'reviews')), 8000)

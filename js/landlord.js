@@ -3,6 +3,7 @@ import {
   getAuth, onAuthStateChanged, sendEmailVerification, signOut
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { createHouseForm, DEFAULT_CENTER } from './house-form.js';
+import { PHOTOS, photoURL, peek } from './photos.js';
 import { getRole } from './roles.js';
 
 window.TAGBH_LANDLORD_READY = true;
@@ -23,7 +24,7 @@ const statusOf = (h) => h.status || 'approved';
 const newestFirst = (a, b) => (T.toDate(b.createdAt) || 0) - (T.toDate(a.createdAt) || 0);
 
 const state = {
-  user: null, profile: null, verification: null, houses: [], reviews: new Map(),
+  user: null, profile: null, verification: null, adminVerified: null, houses: [], reviews: new Map(),
   editing: null, isNew: false, reviewsFor: null, editingReplies: new Set()
 };
 const saveTimers = new Map();
@@ -35,7 +36,12 @@ const editorDrawer = $('#editorDrawer');
 const reviewsDrawer = $('#reviewsDrawer');
 const verifyDrawer = $('#verifyDrawer');
 const DRAWERS = [editorDrawer, reviewsDrawer, verifyDrawer];
-const isVerified = () => !!(state.verification && state.verification.status === 'verified');
+// Verified by a verifier, or linked by the admin to an approved boarding house
+// Verified by a verifier, or through a listing the admin approved. A disabled account is never verified.
+const isVerified = () => {
+  const st = state.verification && state.verification.status;
+  return st === 'verified' || (!!state.adminVerified && st !== 'disabled');
+};
 
 let toastTimer;
 function toast(msg) {
@@ -155,19 +161,6 @@ function initAuth() {
       toast(authMessage(err));
     }
   });
-
-  $('#signOutBtn').addEventListener('click', async () => {
-    const ok = await T.confirm({
-      title: 'Log out?',
-      text: isOpen(editorDrawer) && hf.isDirty()
-        ? 'Unsaved changes will be lost.'
-        : 'You will need to log in again to manage your boarding houses.',
-      ok: 'Log out', icon: 'logout'
-    });
-    if (!ok) return;
-    hf.markClean();
-    await signOut(auth);
-  });
 }
 
 /* ---------- Dashboard ---------- */
@@ -176,8 +169,11 @@ async function loadDashboard() {
   $('#stats').innerHTML = '';
   $('#listings').innerHTML = '<div class="empty"><span class="spinner"></span></div>';
 
-  const read = (col) => fs.getDoc(fs.doc(db, col, user.uid)).then((snap) => (snap.exists() ? snap.data() : null)).catch(() => null);
-  [state.profile, state.verification] = await Promise.all([read('landlords'), read('verifications')]);
+  const read = (col, id) => fs.getDoc(fs.doc(db, col, id)).then((snap) => (snap.exists() ? snap.data() : null)).catch(() => null);
+  [state.profile, state.verification, state.adminVerified] = await Promise.all([
+    read('landlords', user.uid), read('verifications', user.uid), read('adminVerified', String(user.email || '').toLowerCase())
+  ]);
+  if (state.adminVerified) withdrawRequest();
   const name = (state.profile && state.profile.name) || user.displayName || '';
   $('#dashHello').textContent = name ? 'Welcome, ' + name.split(' ')[0] : 'Welcome';
 
@@ -232,6 +228,7 @@ function card(h, i) {
   const rv = state.reviews.get(h.id) || [];
   const s = T.summarize(rv);
   return '<article class="lcard" data-id="' + esc(h.id) + '" style="--i:' + i + '">' +
+    cover(h) +
     '<div class="lcard__top"><h2 class="lcard__name">' + esc(h.name) + '</h2>' +
       '<span class="badge badge--' + st + '">' + label + '</span></div>' +
     '<p class="lcard__addr">' + esc(h.address) + ' · ' + esc(h.barangay) + '</p>' +
@@ -256,6 +253,35 @@ function card(h, i) {
   '</article>';
 }
 
+// The listing's photo, or the map around it until a photo is added
+const roomStatus = (h) => (h.rooms == null ? 'unknown' : h.rooms > 0 ? 'available' : 'full');
+
+function cover(h) {
+  if (h.photo && h.photo.v) {
+    const info = peek(h.id, h.photo.v);
+    return '<div class="lcard__cover map-thumb' + (info ? '' : ' photo-wait') + '" data-photo="' + esc(h.id) + '" aria-hidden="true">' +
+      (info ? '<img class="cover-photo" src="' + esc(info.url) + '" alt="" style="' + T.photoStyle(h.photo) + '">' : '') + '</div>';
+  }
+  // Photos can be added once the account is verified
+  return '<div class="lcard__cover map-thumb">' + T.mapThumb(h.lat, h.lng, { w: 560, h: 140, status: roomStatus(h) }) +
+    (isVerified() ? '<button class="lcard__add" type="button" data-act="photo" aria-label="Add a photo of ' + esc(h.name) + '">' + icon('image') + 'Add a photo</button>' : '') + '</div>';
+}
+
+function loadCovers() {
+  document.querySelectorAll('.lcard__cover.photo-wait').forEach((el) => {
+    const h = state.houses.find((x) => x.id === el.dataset.photo);
+    if (!h || !h.photo) return;
+    photoURL(h.id, h.photo.v).then((info) => {
+      if (!el.isConnected) return;
+      el.classList.remove('photo-wait');
+      if (info) el.innerHTML = '<img class="cover-photo is-in" src="' + esc(info.url) + '" alt="" style="' + T.photoStyle(h.photo) + '">';
+      else el.innerHTML = T.mapThumb(h.lat, h.lng, { w: 560, h: 140, status: roomStatus(h) });
+    }).catch(() => {
+      if (el.isConnected) el.classList.remove('photo-wait');
+    });
+  });
+}
+
 function renderListings() {
   const el = $('#listings');
   if (!state.houses.length) {
@@ -267,6 +293,7 @@ function renderListings() {
     return;
   }
   el.innerHTML = state.houses.map(card).join('');
+  loadCovers();
 }
 
 function cardEl(id) {
@@ -311,6 +338,10 @@ $('#listings').addEventListener('click', (e) => {
   const h = el && state.houses.find((x) => x.id === el.dataset.id);
   if (!h) return;
   if (btn.dataset.act === 'edit') openEditor(h);
+  if (btn.dataset.act === 'photo') {
+    openEditor(h);
+    setTimeout(() => $('#photoSection').scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
+  }
   if (btn.dataset.act === 'reviews') openReviews(h);
   if (btn.dataset.act === 'inc') stepRooms(h, 1);
   if (btn.dataset.act === 'dec') stepRooms(h, -1);
@@ -364,7 +395,10 @@ function openEditor(h) {
   $('#editorMode').textContent = state.isNew ? 'New boarding house' : 'Edit boarding house';
   $('#editorTitle').textContent = state.isNew ? 'Add your boarding house' : h.name;
   $('#newNotice').hidden = !state.isNew || isVerified();
+  $('#photoEditor').hidden = !isVerified();
+  $('#photoLocked').hidden = isVerified();
   $('#deleteBtn').hidden = state.isNew;
+  $('#dangerZone').hidden = state.isNew;
   $('#saveBtn').textContent = state.isNew ? 'Add boarding house' : 'Save changes';
   $('#editorUpdated').textContent = state.isNew ? '' : (h.updated ? 'Last updated ' + h.updated : 'Not yet updated');
 
@@ -380,6 +414,7 @@ hf.fields.name.addEventListener('input', () => {
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!state.editing) return;
+  if (hf.photo.busy()) { toast('Please wait until the photo is ready.'); return; }
   const { data, errors } = hf.read();
   hf.showErrors(errors);
   if (Object.keys(errors).length) {
@@ -392,6 +427,7 @@ form.addEventListener('submit', async (e) => {
   setBusy(btn, true, 'Saving…');
   try {
     data.updated = today();
+    const batch = fs.writeBatch(db);
     if (state.isNew) {
       const ref = fs.doc(fs.collection(db, HOUSES));
       Object.assign(data, {
@@ -399,16 +435,20 @@ form.addEventListener('submit', async (e) => {
         views: 0,
         createdAt: fs.serverTimestamp()
       });
+      hf.photo.write(batch, ref.id, data);
       // The landlord's email goes in the private owners list, not on the public boarding house
-      const batch = fs.writeBatch(db);
       batch.set(ref, data);
       batch.set(fs.doc(db, 'owners', ref.id), { email: String(state.user.email || '').toLowerCase() });
       await batch.commit();
+      hf.photo.committed(ref.id, data);
       state.houses.push(Object.assign({}, data, { id: ref.id, createdAt: new Date() }));
       state.reviews.set(ref.id, []);
       toast(isVerified() ? 'Your boarding house has been published.' : 'Your boarding house has been saved. It will be published once your account is verified.');
     } else {
-      await fs.updateDoc(fs.doc(db, HOUSES, state.editing.id), data);
+      hf.photo.write(batch, state.editing.id, data);
+      batch.update(fs.doc(db, HOUSES, state.editing.id), data);
+      await batch.commit();
+      hf.photo.committed(state.editing.id, data);
       Object.assign(state.editing, data);
       toast('Your changes have been saved.');
     }
@@ -423,21 +463,22 @@ form.addEventListener('submit', async (e) => {
   }
 });
 
-$('#deleteBtn').addEventListener('click', async () => {
+async function deleteListing(e) {
+  const btn = e.currentTarget;
   const h = state.editing;
   if (!h || !h.id) return;
   const ok = await T.confirm({
     title: 'Delete this boarding house?',
-    text: '“' + h.name + '” will be removed from the map, along with its views. This cannot be undone.',
+    text: '“' + h.name + '” will be removed from the map, along with its photo and views. This cannot be undone.',
     ok: 'Delete', danger: true
   });
   if (!ok) return;
-  const btn = $('#deleteBtn');
   setBusy(btn, true, 'Deleting…');
   try {
     const batch = fs.writeBatch(db);
     batch.delete(fs.doc(db, HOUSES, h.id));
     batch.delete(fs.doc(db, 'owners', h.id));
+    batch.delete(fs.doc(db, PHOTOS, h.id));
     await batch.commit();
     state.houses = state.houses.filter((x) => x.id !== h.id);
     state.reviews.delete(h.id);
@@ -449,7 +490,9 @@ $('#deleteBtn').addEventListener('click', async () => {
   } finally {
     setBusy(btn, false);
   }
-});
+}
+$('#deleteBtn').addEventListener('click', deleteListing);
+$('#deleteZoneBtn').addEventListener('click', deleteListing);
 
 /* ---------- Reviews + replies ---------- */
 function reviewItem(r, i) {
@@ -568,6 +611,7 @@ $('#reviewsBody').addEventListener('submit', (e) => {
 
 /* ---------- Account verification ---------- */
 const MAX_FILES = 4;
+const FILE_SLOTS = ['f1', 'f2', 'f3', 'f4'];
 const MAX_DATA = 900000; // characters, so each file stays under Firestore's 1 MB limit
 const DOC_TYPES = {
   permit: 'Business or Mayor’s permit',
@@ -579,19 +623,20 @@ const VERIFY_COPY = {
   none: ['Verify your account', 'Your boarding houses will be published once a TAGBH verifier confirms your business. Verification is required only once.', 'Start verification', 'shield'],
   pending: ['Verification in progress', 'Your documents are being reviewed. Your boarding houses will be published once your account is verified.', 'View submission', 'clock'],
   hold: ['Additional information required', 'Your verification request is on hold. Please review the note below and update your submission.', 'Update submission', 'alert'],
-  rejected: ['Verification declined', 'Your verification request was declined. Please review the note below. You may submit new documents at any time.', 'Submit new documents', 'alert']
+  rejected: ['Verification declined', 'Your verification request was declined. Please review the note below. You may submit new documents at any time.', 'Submit new documents', 'alert'],
+  disabled: ['Account disabled', 'Your account has been disabled and your boarding houses are hidden from the map. Please review the note below and submit new documents to be verified again.', 'Submit new documents', 'alert']
 };
 const vf = { files: [], removed: [] };
 const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 
 function renderVerify() {
   const v = state.verification;
-  const status = v ? v.status : 'none';
+  const status = isVerified() ? 'verified' : v ? v.status : 'none';
   $('#dashBadge').hidden = status !== 'verified';
   const card = $('#verifyCard');
   const copy = VERIFY_COPY[status];
   if (!copy) { card.hidden = true; return; }
-  const note = v && v.note && (status === 'hold' || status === 'rejected')
+  const note = v && v.note && (status === 'hold' || status === 'rejected' || status === 'disabled')
     ? '<p class="verify-card__note"><b>Note from TAGBH:</b> ' + esc(v.note) + '</p>' : '';
   card.className = 'verify-card verify-card--' + status;
   card.innerHTML =
@@ -601,15 +646,32 @@ function renderVerify() {
   card.hidden = false;
 }
 
+// Landlords the admin has linked to an approved listing don't need to send documents.
+// A request still waiting for review is withdrawn, and its documents deleted.
+async function withdrawRequest() {
+  const v = state.verification;
+  if (!v || (v.status !== 'pending' && v.status !== 'hold')) return;
+  const uid = state.user.uid;
+  try {
+    const files = await fs.getDocs(fs.collection(db, 'verifications', uid, 'files'));
+    await Promise.all(files.docs.map((d) => fs.deleteDoc(fs.doc(db, 'verifications', uid, 'files', d.id))));
+    await fs.deleteDoc(fs.doc(db, 'verifications', uid));
+    state.verification = null;
+  } catch (err) {
+    console.warn('TAGBH: verification request not withdrawn.', err);
+  }
+}
+
 $('#verifyCard').addEventListener('click', (e) => {
   if (e.target.closest('[data-act="verify"]')) openVerify();
 });
 
 async function openVerify() {
   const v = state.verification;
-  $('#verifyTitle').textContent = v ? 'Update your submission' : 'Verify your account';
+  $('#verifyTitle').textContent = !v ? 'Verify your account' : v.status === 'disabled' ? 'Submit new documents' : 'Update your submission';
   $('#vfBizName').value = (v && v.businessName) || '';
   $('#vfRegNo').value = (v && v.regNumber) || '';
+  $('#vfMessage').value = (v && v.message) || '';
   $('#err-files').textContent = '';
   vf.files = [];
   vf.removed = [];
@@ -751,10 +813,14 @@ $('#verifyForm').addEventListener('submit', async (e) => {
   try {
     for (const id of vf.removed) await fs.deleteDoc(fs.doc(db, 'verifications', uid, 'files', id));
     vf.removed = [];
+    // Each document goes in one of four slots (f1 to f4), the most the database accepts
+    const used = new Set(vf.files.filter((x) => x.saved).map((x) => x.id));
     for (const f of vf.files.filter((x) => !x.saved)) {
-      const ref = fs.doc(fs.collection(db, 'verifications', uid, 'files'));
-      await fs.setDoc(ref, { type: f.type, name: f.name, mime: f.mime, data: f.data, size: f.size, addedAt: fs.serverTimestamp() });
-      f.id = ref.id;
+      const slot = FILE_SLOTS.find((id) => !used.has(id));
+      if (!slot) break;
+      used.add(slot);
+      await fs.setDoc(fs.doc(db, 'verifications', uid, 'files', slot), { type: f.type, name: f.name, mime: f.mime, data: f.data, size: f.size, addedAt: fs.serverTimestamp() });
+      f.id = slot;
       f.saved = true;
     }
     const p = state.profile || {};
@@ -765,6 +831,7 @@ $('#verifyForm').addEventListener('submit', async (e) => {
       phone: p.phone || '',
       businessName: $('#vfBizName').value.trim(),
       regNumber: $('#vfRegNo').value.trim(),
+      message: $('#vfMessage').value.trim().slice(0, 1000),
       status: 'pending',
       submittedAt: fs.serverTimestamp()
     };

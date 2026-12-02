@@ -67,7 +67,7 @@
         <p class="muted" id="authLead"
            data-student="Rate and review boarding houses in Tagbilaran City."
            data-landlord="Reach students in Tagbilaran City, keep your room availability up to date, and track your views and reviews.">Rate and review boarding houses in Tagbilaran City.</p>
-        <button class="btn btn--line btn--block" type="button" id="googleBtn"><img class="g-logo" src="img/google.png" alt="" width="18" height="18" onerror="this.remove()"><span>Continue with Google</span></button>
+        <button class="btn btn--line btn--block" type="button" id="googleBtn"><img class="g-logo" src="img/google.png" alt="" width="18" height="18"><span>Continue with Google</span></button>
         <div class="or"><span>or</span></div>
         <form id="signupForm" novalidate>
           <div class="grid-2">
@@ -121,14 +121,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script>
-    // If Firebase can't load (offline, or the page was opened by double-clicking the file)
-    setTimeout(function () {
-      if (window.TAGBH_AUTHPAGE_READY) return;
-      document.getElementById('loadingBox').innerHTML =
-        '<p class="muted">This page could not be loaded. Please check your internet connection and open the page through your website or a local server.</p>';
-    }, 8000);
-  </script>
+  <script src="js/fallback.js" data-ready="TAGBH_AUTHPAGE_READY"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js"></script>
   <script type="module" src="js/session.js"></script>

@@ -28,6 +28,11 @@
     alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/>',
+    move: '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
+    undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
+    chart: '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/>',
+    book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
     file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'
   };
   const FILLED = {
@@ -49,8 +54,12 @@
   const NAV = [
     { href: 'browse.html', label: 'Browse', icon: 'search' },
     { href: 'universities.html', label: 'Universities', icon: 'cap' },
-    { href: 'contact.html', label: 'Contact', icon: 'phone' },
-    { href: 'about.html', label: 'About us', icon: 'info' }
+    { href: 'verify.html', label: 'Verify landlords', icon: 'shield', roles: 'admin verifier' },
+    { href: 'schools.html', label: 'School list', icon: 'book', roles: 'admin' },
+    { href: 'analytics.html', label: 'Analytics', icon: 'chart', roles: 'admin' },
+    { href: 'contact.html', label: 'Contact', icon: 'phone', hideFor: 'admin' },
+    { href: 'reports.html', label: 'Reports', icon: 'file', roles: 'admin' },
+    { href: 'about.html', label: 'About us', icon: 'info', hideFor: 'admin' }
   ];
 
   let menu, burger, lastFocus = null;
@@ -72,7 +81,8 @@
 
     const links = NAV.map(function (item, i) {
       const cur = item.href === current ? ' aria-current="page"' : '';
-      return '<a class="menu__link" href="' + item.href + '"' + cur + ' style="--i:' + i + '">' +
+      const who = item.roles ? ' data-menu-roles="' + item.roles + '" hidden' : item.hideFor ? ' data-menu-hide="' + item.hideFor + '"' : '';
+      return '<a class="menu__link" href="' + item.href + '"' + cur + who + ' style="--i:' + i + '">' +
         icon(item.icon) + '<span>' + item.label + '</span>' + icon('arrow', 'menu__arrow') + '</a>';
     }).join('');
 
@@ -121,6 +131,7 @@
 
   function closeMenu() {
     if (!isOpen()) return;
+    setAccountOpen(false);
     document.body.classList.remove('menu-open');
     menu.setAttribute('aria-hidden', 'true');
     if (burger) burger.setAttribute('aria-expanded', 'false');
@@ -128,7 +139,9 @@
   }
 
   function trapFocus(e) {
-    const items = Array.prototype.slice.call(menu.querySelectorAll('a[href], button:not([disabled])'));
+    // Only what can be reached right now (not the closed account list or hidden links)
+    const items = Array.prototype.slice.call(menu.querySelectorAll('a[href], button:not([disabled])'))
+      .filter(function (el) { return el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'; });
     if (!items.length) return;
     const first = items[0], last = items[items.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -152,21 +165,51 @@
   }
 
   /* ---------- Map tiles (map page + admin page) ---------- */
-  // Colour map. With a free CARTO key (js/config.js) it uses CARTO Voyager,
-  // otherwise the standard OpenStreetMap style.
+  // The standard OpenStreetMap style: street, school, church and shop names.
+  // Free for a site this size; the credit must stay visible (tile.openstreetmap.org usage policy).
+  // The Browse page uses the same images for its map thumbnails.
+  function tileSource() {
+    return {
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      maxNativeZoom: 19,
+      credit: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+    };
+  }
+
   function baseTiles() {
-    const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
-    const key = ((window.TAGBH_CONFIG || {}).cartoKey || '').trim();
-    if (key) {
-      return L.tileLayer('https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=' + encodeURIComponent(key), {
-        maxZoom: 20,
-        attribution: OSM + ' &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
-      });
+    const s = tileSource();
+    return L.tileLayer(s.url, { maxZoom: 19, maxNativeZoom: s.maxNativeZoom, attribution: s.credit });
+  }
+
+  /* ---------- Map thumbnails and listing photos ---------- */
+  // The map around a boarding house with its pin in the middle, filling a frame of up to w × h pixels
+  function mapThumb(lat, lng, o) {
+    lat = Number(lat);
+    lng = Number(lng);
+    if (!isFinite(lat) || !isFinite(lng)) return '';
+    o = o || {};
+    const Z = 17, n = Math.pow(2, Z), w = o.w || 420, h = o.h || 160;
+    const url = tileSource().url;
+    const r = lat * Math.PI / 180;
+    const px = (lng + 180) / 360 * n * 256;
+    const py = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n * 256;
+    let html = '';
+    for (let ty = Math.floor((py - h / 2) / 256); ty <= Math.floor((py + h / 2) / 256); ty++) {
+      for (let tx = Math.floor((px - w / 2) / 256); tx <= Math.floor((px + w / 2) / 256); tx++) {
+        html += '<img class="map-tile" src="' + escHtml(url.replace('{z}', Z).replace('{x}', tx).replace('{y}', ty)) + '" alt="" loading="lazy" decoding="async" draggable="false"' +
+          ' style="left:calc(50% + ' + Math.round(tx * 256 - px) + 'px);top:calc(50% + ' + Math.round(ty * 256 - py) + 'px)">';
+      }
     }
-    return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: OSM
-    });
+    if (o.pin !== false) html += '<span class="thumb-pin" data-status="' + (o.status || 'unknown') + '"><span>' + icon('house') + '</span></span>';
+    return html;
+  }
+
+  // Where a listing photo sits in its frame: the point the landlord chose (x, y in %) and the zoom (z).
+  // The same values work for any frame shape (wide cards, square phone cards, the map panel).
+  function photoStyle(p) {
+    const num = function (v, lo, hi, d) { v = Number(v); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+    const x = num(p && p.x, 0, 100, 50), y = num(p && p.y, 0, 100, 50), z = num(p && p.z, 1, 3, 1);
+    return 'object-position:' + x + '% ' + y + '%;transform-origin:' + x + '% ' + y + '%;transform:scale(' + z + ')';
   }
 
   /* ---------- Ratings (map + landlord pages) ---------- */
@@ -273,7 +316,6 @@
     if (list) {
       const link = !u ? ['signup.html?role=landlord', 'plus', 'List a property']
         : { landlord: ['landlord.html', 'plus', 'List a property'],
-            verifier: ['verify.html', 'shield', 'Verify landlords'],
             admin: ['admin.html', 'key', 'Admin page'] }[u.role];
       list.hidden = !link;
       if (link) {
@@ -281,22 +323,56 @@
         list.innerHTML = icon(link[1]) + link[2];
       }
     }
+    // Pages only some accounts see (Verify landlords, School list, Analytics, Reports),
+    // and pages the admin doesn't need (Contact, About us)
+    menu.querySelectorAll('[data-menu-roles]').forEach(function (a) {
+      a.hidden = !(u && a.dataset.menuRoles.split(' ').indexOf(u.role) > -1);
+    });
+    menu.querySelectorAll('[data-menu-hide]').forEach(function (a) {
+      a.hidden = !!(u && a.dataset.menuHide.split(' ').indexOf(u.role) > -1);
+    });
     if (!u) {
       box.classList.remove('menu__auth--user');
       box.innerHTML = GUEST_HTML;
       return;
     }
     const name = u.displayName || u.email;
+    const who = '<span class="menu__avatar">' + escHtml(String(name).trim().charAt(0).toUpperCase()) + '</span>' +
+      '<span class="menu__who"><b>' + escHtml(name) + '</b><small>' + escHtml(u.email) + '</small></span>';
     box.classList.add('menu__auth--user');
+
+    // The admin keeps the account card with Log out below it
+    if (u.role === 'admin') {
+      box.innerHTML = '<div class="menu__user">' + who + '</div>' +
+        '<button class="btn btn--ghost-light btn--block" type="button" data-menu-logout>Log out</button>';
+      return;
+    }
+
+    // Everyone else: the account card opens a short list of what they can do
+    const items = [];
+    // Verifier access is managed by the admin, so only students and landlords can delete their account
+    if (u.role !== 'verifier') items.push('<button class="menu__item menu__item--danger" type="button" data-menu-delete>' + icon('trash') + '<span>Delete account</span></button>');
+    items.push('<button class="menu__item" type="button" data-menu-logout>' + icon('logout') + '<span>Log out</span></button>');
     box.innerHTML =
-      '<div class="menu__user">' +
-        '<span class="menu__avatar">' + escHtml(String(name).trim().charAt(0).toUpperCase()) + '</span>' +
-        '<span class="menu__who"><b>' + escHtml(name) + '</b><small>' + escHtml(u.email) + '</small></span>' +
-      '</div>' +
-      '<button class="btn btn--ghost-light btn--block" type="button" data-menu-logout>Log out</button>' +
-      // Verifier and admin access is managed by the admin, so only students and landlords can delete their account
-      (u.role === 'verifier' || u.role === 'admin' ? '' : '<button class="menu__delete" type="button" data-menu-delete>Delete account</button>');
+      '<div class="menu__account">' +
+        '<button class="menu__user menu__user--btn" type="button" aria-expanded="false" aria-controls="menuAccount" data-menu-account>' +
+          who + icon('chevron', 'menu__caret') +
+        '</button>' +
+        '<div class="menu__panel" id="menuAccount"><div class="menu__panel-inner"><div class="menu__items">' + items.join('') + '</div></div></div>' +
+      '</div>';
   }
+
+  function setAccountOpen(open) {
+    const acc = menu && menu.querySelector('.menu__account');
+    if (!acc) return;
+    acc.classList.toggle('is-open', open);
+    acc.querySelector('[data-menu-account]').setAttribute('aria-expanded', String(open));
+  }
+
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-menu-account]');
+    if (btn) setAccountOpen(btn.getAttribute('aria-expanded') !== 'true');
+  });
 
   document.addEventListener('click', function (e) {
     if (!e.target.closest('[data-menu-delete]') || !window.TAGBH_DELETE_ACCOUNT) return;
@@ -306,20 +382,33 @@
 
   // A message carried over from the previous page (for example, after deleting an account)
   function showNotice() {
+    const t = document.getElementById('toast');
+    if (!t) return;
     let msg = null;
     try { msg = sessionStorage.getItem('tagbh-notice'); sessionStorage.removeItem('tagbh-notice'); } catch (err) { /* storage blocked */ }
+    if (msg) setTimeout(function () { flash(t, msg); }, 500);
+  }
+
+  let flashTimer;
+  function flash(t, msg) {
+    t.textContent = msg;
+    t.classList.add('is-show');
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () { t.classList.remove('is-show'); }, 5000);
+  }
+
+  // Shows a message now, or on the next page that has a toast
+  function notice(msg) {
     const t = document.getElementById('toast');
-    if (!msg || !t) return;
-    setTimeout(function () {
-      t.textContent = msg;
-      t.classList.add('is-show');
-      setTimeout(function () { t.classList.remove('is-show'); }, 4000);
-    }, 500);
+    if (t) { flash(t, msg); return; }
+    try { sessionStorage.setItem('tagbh-notice', msg); } catch (err) { /* storage blocked */ }
   }
 
   document.addEventListener('click', function (e) {
     if (!e.target.closest('[data-menu-logout]')) return;
-    confirmDialog({ title: 'Log out?', text: 'You will need to log in again to write reviews or manage your account.', ok: 'Log out', icon: 'logout' })
+    // A page can give its own message, for example about unsaved changes
+    const note = window.TAGBH_SIGNOUT_NOTE && window.TAGBH_SIGNOUT_NOTE();
+    confirmDialog({ title: 'Log out?', text: note || 'You will need to log in again to write reviews or manage your account.', ok: 'Log out', icon: 'logout' })
       .then(function (ok) {
         if (!ok || !window.TAGBH_SIGNOUT) return;
         closeMenu();
@@ -328,8 +417,8 @@
   });
 
   window.TAGBH = {
-    icon: icon, baseTiles: baseTiles, stars: stars, summarize: summarize, toDate: toDate, fmtDate: fmtDate,
-    confirm: confirmDialog, setUser: setUser,
+    icon: icon, tileSource: tileSource, baseTiles: baseTiles, mapThumb: mapThumb, photoStyle: photoStyle, stars: stars, summarize: summarize, toDate: toDate, fmtDate: fmtDate,
+    confirm: confirmDialog, setUser: setUser, notice: notice,
     openMenu: openMenu, closeMenu: closeMenu, isMenuOpen: isOpen
   };
 

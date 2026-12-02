@@ -126,11 +126,12 @@ async function removeData(user, role) {
     // Unlink their boarding houses
     const owned = await fs.getDocs(fs.query(fs.collection(db, 'owners'), fs.where('email', '==', email)));
     await Promise.all(owned.docs.map((d) => fs.deleteDoc(fs.doc(db, 'owners', d.id))));
-    // Verification request and documents
+    // Verification documents, then the profile. The request itself can only be removed
+    // once the profile is gone, so a landlord can't erase it while keeping the account.
     const files = await fs.getDocs(fs.collection(db, 'verifications', uid, 'files'));
     await Promise.all(files.docs.map((d) => fs.deleteDoc(fs.doc(db, 'verifications', uid, 'files', d.id))));
-    await fs.deleteDoc(fs.doc(db, 'verifications', uid));
     await fs.deleteDoc(fs.doc(db, 'landlords', uid));
+    await fs.deleteDoc(fs.doc(db, 'verifications', uid));
     return;
   }
 

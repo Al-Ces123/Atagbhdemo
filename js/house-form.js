@@ -1,4 +1,6 @@
-export const BARANGAYS = ['Bool', 'Booy', 'Cabawan', 'Cogon', 'Dampas', 'Dao', 'Manga', 'Mansasa',
+import { createPhotoEditor } from './photo-editor.js';
+
+export const BARANGAYS =['Bool', 'Booy', 'Cabawan', 'Cogon', 'Dampas', 'Dao', 'Manga', 'Mansasa',
   'Poblacion I', 'Poblacion II', 'Poblacion III', 'San Isidro', 'Taloto', 'Tiptip', 'Ubujan'];
 export const DEFAULT_CENTER = [9.6495, 123.8565];
 
@@ -24,6 +26,9 @@ export function createHouseForm(form) {
   let map = null;
   let pin = null;
 
+  const photoBox = q('photoEditor');
+  const photo = photoBox ? createPhotoEditor(photoBox, () => updateDirty()) : null;
+
   /* ---------- Fill + unsaved changes ---------- */
   function ensureOption(select, value) {
     if (value && !Array.prototype.some.call(select.options, (o) => o.value === value)) select.add(new Option(value, value));
@@ -46,13 +51,16 @@ export function createHouseForm(form) {
     F.approx.checked = !!h.approx;
     if (F.owner) F.owner.value = h.ownerEmail || '';
     if (F.status) F.status.value = h.status || 'approved';
+    if (photo) photo.load(h);
     resetPlaceSearch();
     showErrors({});
     markClean();
   }
 
   function serialize() {
-    return JSON.stringify(Object.keys(F).map((k) => (F[k].type === 'checkbox' ? F[k].checked : F[k].value)));
+    const values = Object.keys(F).map((k) => (F[k].type === 'checkbox' ? F[k].checked : F[k].value));
+    if (photo) values.push(photo.key());
+    return JSON.stringify(values);
   }
   function isDirty() { return !!current && serialize() !== snapshot; }
   function updateDirty() { form.classList.toggle('is-dirty', isDirty()); }
@@ -233,10 +241,10 @@ export function createHouseForm(form) {
 
     if (!name) errors.name = 'Please enter the name of the boarding house.';
     if (!address) errors.address = 'Please enter the street address.';
-    if (phone && !/^[0-9+()\-\s]{7,20}$/.test(phone)) errors.phone = 'Please enter a valid contact number, for example 0917 123 4567.';
+    if (phone && !/^[0-9+() -]{7,20}$/.test(phone)) errors.phone = 'Please enter a valid contact number, for example 0917 123 4567.';
     if (messenger && !/^https:\/\/\S+$/.test(messenger)) errors.messenger = 'Please enter the full link, beginning with https://';
-    if (price != null && (!Number.isFinite(price) || price < 0)) errors.price = 'Please enter an amount in pesos, for example 2500.';
-    if (rooms != null && (!Number.isInteger(rooms) || rooms < 0)) errors.rooms = 'Please enter a whole number, for example 3.';
+    if (price != null && (!Number.isFinite(price) || price < 0 || price > 1000000)) errors.price = 'Please enter an amount in pesos up to ₱1,000,000, for example 2500.';
+    if (rooms != null && (!Number.isInteger(rooms) || rooms < 0 || rooms > 1000)) errors.rooms = 'Please enter a whole number up to 1,000, for example 3.';
     if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng) ||
         lat < CITY.s || lat > CITY.n || lng < CITY.w || lng > CITY.e) errors.lat = 'Please place the pin within Tagbilaran City.';
 
@@ -271,16 +279,29 @@ export function createHouseForm(form) {
       const field = F[k] && F[k].closest('.field');
       if (field) field.classList.toggle('has-error', !!errors[k]);
     });
-    [F.lat, F.lng].forEach((el) => el.closest('.field').classList.toggle('has-error', !!errors.lat));
+    [F.lat, F.lng].forEach((el) => {
+      const field = el.closest('.field');
+      if (field) field.classList.toggle('has-error', !!errors.lat);
+    });
+    const box = form.querySelector('.mini-map');
+    if (box) box.classList.toggle('has-error', !!errors.lat);
   }
 
   function focusFirstError(errors) {
     const first = Object.keys(errors)[0];
-    if (first) (F[first] || F.lat).focus();
+    if (!first) return;
+    // Without coordinate boxes (landlord page), go to the place search above the map
+    if (first === 'lat' && F.lat.type === 'hidden') {
+      (place || F.name).focus({ preventScroll: true });
+      form.querySelector('.mini-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    (F[first] || F.lat).focus();
   }
 
   return {
     fields: F,
+    photo: photo,
     fill: fill,
     read: read,
     showErrors: showErrors,
