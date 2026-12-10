@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="robots" content="noindex">
+  <title>Admin · TAGBH</title>
+  <link rel="icon" href="img/favicon.ico" sizes="32x32">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/forms.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="page-admin" data-guard>
+
+  <header class="app-header">
+    <a class="brand" href="index.html">TAGBH</a>
+    <span class="app-tag">Admin</span>
+    <div class="app-header__right">
+      <div class="app-header__right" id="userBox" hidden>
+        <span class="app-user" id="userEmail"></span>
+      </div>
+      <button class="burger" id="burger" type="button" aria-label="Open menu" aria-controls="menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Loading -->
+    <section class="view view--center" id="loadingView">
+      <div class="loading" id="loadingBox"><span class="spinner"></span></div>
+    </section>
+
+    <!-- Firebase not set up -->
+    <section class="view view--center" id="setupView" hidden>
+      <div class="card">
+        <h1>Connect Firebase</h1>
+        <p class="muted">Add your Firebase settings to <code>js/config.js</code>, then reload this page.</p>
+        <ol class="steps">
+          <li>In the Firebase console, open your project and add a <b>Web app</b>.</li>
+          <li>Copy its config into the <code>firebase</code> part of <code>js/config.js</code>.</li>
+          <li>Create a <b>Firestore Database</b>.</li>
+          <li>In <b>Authentication</b>, turn on <b>Email/Password</b> and add your account.</li>
+          <li>Paste <code>firestore.rules</code> into Firestore → Rules, with your email, and publish.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Sign in -->
+    <section class="view view--center" id="loginView" hidden>
+      <form class="card" id="loginForm" novalidate>
+        <h1>Administrator log in</h1>
+
+        <label class="field">
+          <span class="field__label">Email</span>
+          <input class="input" type="email" id="loginEmail" autocomplete="username" required>
+        </label>
+        <label class="field">
+          <span class="field__label">Password</span>
+          <input class="input" type="password" id="loginPassword" autocomplete="current-password" required>
+        </label>
+        <p class="form-error" id="loginError" role="alert"></p>
+        <button class="btn btn--dark btn--block" type="submit" id="loginBtn">Log in</button>
+      </form>
+    </section>
+
+    <!-- Signed in, but the email address isn't confirmed yet -->
+    <section class="view view--center" id="confirmView" hidden>
+      <div class="card">
+        <h1>Confirm your email address</h1>
+        <p class="muted">For security, the admin page opens only after your email address is confirmed. Send a confirmation link to <b id="confirmEmail"></b>, open it, then continue.</p>
+        <button class="btn btn--dark btn--block" type="button" id="confirmSend">Send confirmation link</button>
+        <button class="btn btn--outline btn--block" type="button" id="confirmDone">I have confirmed it</button>
+        <button class="link-btn" type="button" id="confirmOut">Log out</button>
+      </div>
+    </section>
+
+    <!-- Signed in, but not the admin -->
+    <section class="view view--center" id="deniedView" hidden>
+      <div class="card">
+        <h1>Administrator access only</h1>
+        <p class="muted">This account does not have access to the admin page.</p>
+        <a class="btn btn--dark btn--block" href="index.html">Go to the map</a>
+        <button class="link-btn" type="button" id="deniedOut">Log out</button>
+      </div>
+    </section>
+
+    <!-- Editor app -->
+    <section class="view admin" id="appView" hidden>
+      <aside class="list-pane">
+        <div class="list-pane__top">
+          <label class="search-input">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="listSearch" placeholder="Search by name or street" autocomplete="off" aria-label="Search boarding houses">
+          </label>
+          <button class="btn btn--dark" id="addBtn" type="button" aria-label="Add boarding house">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Add</span>
+          </button>
+        </div>
+        <div class="list-meta">
+          <span id="listCount"></span>
+          <select class="input input--sm" id="listFilter" aria-label="Show">
+            <option value="all">All</option>
+            <option value="pending">Pending approval</option>
+            <option value="missing">Incomplete details</option>
+            <option value="nophoto">No photo</option>
+            <option value="unowned">No linked landlord</option>
+          </select>
+        </div>
+        <div class="import-banner" id="importBanner" hidden>
+          <p>The database is empty. Import the boarding houses from <code>js/data.js</code> to begin.</p>
+          <button class="btn btn--light btn--block" id="importBtn" type="button">Import boarding houses</button>
+        </div>
+        <ul class="house-list" id="houseList" aria-label="Boarding houses"></ul>
+      </aside>
+
+      <section class="editor-pane" id="editorPane">
+        <div class="editor-empty" id="editorEmpty">
+          <p>Select a boarding house to edit,<br>or select <b>Add</b> to create one.</p>
+        </div>
+
+        <form class="editor" id="editor" hidden novalidate>
+          <div class="editor__top">
+            <button class="icon-btn editor__back" id="backBtn" type="button" aria-label="Back to list">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+            </button>
+            <div class="editor__heading">
+              <p class="editor__eyebrow" id="editorMode">Edit boarding house</p>
+              <h1 class="editor__title" id="editorTitle"></h1>
+            </div>
+            <span class="dirty">Unsaved changes</span>
+          </div>
+
+          <div class="approve-bar" id="approveBar" hidden>
+            <p>Submitted by a landlord. It will be published once approved.</p>
+            <button class="btn btn--light" id="approveBtn" type="button">Approve</button>
+            <button class="btn btn--ghost-light" id="rejectBtn" type="button">Reject</button>
+          </div>
+
+          <section class="section">
+            <h2 class="section__title">Basic information</h2>
+            <label class="field">
+              <span class="field__label">Name</span>
+              <input class="input" id="fName" type="text" maxlength="120" required>
+              <small class="field__error" id="err-name"></small>
+            </label>
+            <div class="grid-2">
+              <label class="field">
+                <span class="field__label">Street address</span>
+                <input class="input" id="fAddress" type="text" maxlength="160" placeholder="0012 Lamdagan St." required>
+                <small class="field__error" id="err-address"></small>
+              </label>
+              <label class="field">
+                <span class="field__label">Barangay</span>
+                <select class="input" id="fBarangay"></select>
+              </label>
+            </div>
+          </section>
+
+          <section class="section" id="photoSection">
+            <h2 class="section__title">Photo</h2>
+            <div id="photoEditor"></div>
+          </section>
+
+          <section class="section">
+            <h2 class="section__title">Landlord and status</h2>
+            <div class="grid-2">
+              <label class="field">
+                <span class="field__label">Landlord email</span>
+                <input class="input" id="fOwner" type="email" maxlength="120" placeholder="landlord@gmail.com" autocomplete="off">
+                <small class="field__error" id="err-owner"></small>
+              </label>
+              <label class="field">
+                <span class="field__label">Status</span>
+                <select class="input" id="fStatus">
+                  <option value="approved">Approved</option>
+                  <option value="pending">Pending</option>
+                  <option value="rejected">Not approved</option>
+                </select>
+              </label>
+            </div>
+            <p class="hint">A landlord linked to an approved listing is verified automatically and does not need to send documents.</p>
+          </section>
+
+          <section class="section">
+            <h2 class="section__title">Contact</h2>
+            <div class="grid-2">
+              <label class="field">
+                <span class="field__label">Contact number</span>
+                <input class="input" id="fPhone" type="tel" maxlength="20" placeholder="0917 123 4567">
+                <small class="field__error" id="err-phone"></small>
+              </label>
+              <label class="field">
+                <span class="field__label">Messenger link</span>
+                <input class="input" id="fMessenger" type="url" maxlength="200" placeholder="https://m.me/yourpage">
+                <small class="field__error" id="err-messenger"></small>
+              </label>
+            </div>
+          </section>
+
+          <section class="section">
+            <h2 class="section__title">Rent and rooms</h2>
+            <div class="grid-3">
+              <label class="field">
+                <span class="field__label">Monthly rent (₱)</span>
+                <input class="input" id="fPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="2500">
+                <small class="field__error" id="err-price"></small>
+              </label>
+              <label class="field">
+                <span class="field__label">Accepted tenants</span>
+                <select class="input" id="fGender">
+                  <option value="">Not set</option>
+                  <option value="Female only">Female only</option>
+                  <option value="Male only">Male only</option>
+                  <option value="Male and female">Male and female</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field__label">Available rooms</span>
+                <input class="input" id="fRooms" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+                <small class="field__error" id="err-rooms"></small>
+              </label>
+            </div>
+          </section>
+
+          <section class="section">
+            <h2 class="section__title">Location</h2>
+            <div class="place-search">
+              <div class="place-search__row">
+                <label class="place-search__field">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input id="fPlace" type="search" placeholder="Search for a place" autocomplete="off" enterkeyhint="search" aria-label="Search for a place">
+                </label>
+                <button class="btn btn--dark place-search__go" type="button" id="placeBtn">Search</button>
+                <button class="icon-btn place-search__me" type="button" id="placeMe" aria-label="Use my current location" title="Use my current location">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+                </button>
+              </div>
+              <ul class="place-results" id="placeResults" hidden></ul>
+            </div>
+            <div class="mini-map" id="miniMap" aria-label="Drag the pin to set the location"></div>
+            <p class="hint">Search for a street or landmark, then drag the pin to the exact location.</p>
+            <div class="grid-2">
+              <label class="field">
+                <span class="field__label">Latitude</span>
+                <input class="input" id="fLat" type="number" step="0.000001" inputmode="decimal">
+              </label>
+              <label class="field">
+                <span class="field__label">Longitude</span>
+                <input class="input" id="fLng" type="number" step="0.000001" inputmode="decimal">
+              </label>
+            </div>
+            <small class="field__error field__error--block" id="err-lat"></small>
+            <label class="check check--field"><input type="checkbox" id="fApprox"> Pin location is approximate</label>
+          </section>
+
+          <section class="section danger-zone" id="dangerZone">
+            <h2 class="section__title">Delete boarding house</h2>
+            <p class="hint">Removes it from the map, along with its photo. This cannot be undone.</p>
+            <button class="btn btn--danger btn--sm" id="deleteZoneBtn" type="button">Delete boarding house</button>
+          </section>
+
+          <p class="editor__updated" id="editorUpdated"></p>
+
+          <div class="editor__actions">
+            <button class="btn btn--danger" id="deleteBtn" type="button">Delete</button>
+            <span class="spacer"></span>
+            <button class="btn btn--outline" id="discardBtn" type="button">Discard</button>
+            <button class="btn btn--dark btn--save" id="saveBtn" type="submit">Save changes</button>
+          </div>
+        </form>
+      </section>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/fallback.js" data-ready="TAGBH_ADMIN_READY"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="js/data.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/common.js"></script>
+  <script type="module" src="js/session.js"></script>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>
