@@ -1,0 +1,12 @@
+# Netlify security headers for every page.
+# The Content-Security-Policy starts as Report-Only: it blocks nothing and only lists in the
+# browser console what it would block. Once the console shows no reports, rename it to
+# Content-Security-Policy to turn it on.
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=()
+  Strict-Transport-Security: max-age=31536000
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://www.google.com https://apis.google.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://overpass-api.de https://overpass.kumi.systems https://maps.mail.ru https://nominatim.openstreetmap.org; img-src 'self' data: blob: https://tile.openstreetmap.org https://unpkg.com https://www.gstatic.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com; frame-src https://tagbh-a03ea.firebaseapp.com https://www.google.com https://recaptcha.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

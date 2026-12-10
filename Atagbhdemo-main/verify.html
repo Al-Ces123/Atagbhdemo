@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="robots" content="noindex">
+  <title>Verify landlords · TAGBH</title>
+  <link rel="icon" href="img/favicon.ico" sizes="32x32">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/forms.css">
+  <link rel="stylesheet" href="css/verify.css">
+</head>
+<body class="page-verify" data-guard>
+
+  <header class="app-header">
+    <a class="brand" href="index.html">TAGBH</a>
+    <span class="app-tag" id="appTag">Verifier</span>
+    <div class="app-header__right">
+      <div class="app-header__right" id="userBox" hidden>
+        <span class="app-user" id="userEmail"></span>
+        <button class="btn btn--outline btn--sm" id="verifiersBtn" type="button" hidden>Verifiers</button>
+      </div>
+      <button class="burger" id="burger" type="button" aria-label="Open menu" aria-controls="menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="view view--center" id="loadingView">
+      <div class="loading" id="loadingBox"><span class="spinner"></span></div>
+    </section>
+
+    <section class="view view--center" id="setupView" hidden>
+      <div class="card">
+        <h1>Coming soon</h1>
+        <p class="muted">This page is not available yet. The site administrator needs to connect Firebase in <code>js/config.js</code>.</p>
+      </div>
+    </section>
+
+    <section class="view view--center" id="deniedView" hidden>
+      <div class="card">
+        <h1>Verifier access only</h1>
+        <p class="muted">If you need access, please contact the administrator.</p>
+        <a class="btn btn--dark btn--block" href="index.html">Go to the map</a>
+        <button class="link-btn" type="button" id="deniedOut">Log out</button>
+      </div>
+    </section>
+
+    <section class="view view--center" id="confirmView" hidden>
+      <div class="card">
+        <h1>Confirm your email address</h1>
+        <p class="muted">Please open the confirmation link sent to <b id="confirmEmail"></b>, then reload this page.</p>
+        <button class="btn btn--dark btn--block" type="button" id="confirmReload">Reload</button>
+      </div>
+    </section>
+
+    <section class="view vapp" id="appView" hidden>
+      <aside class="list-pane">
+        <div class="list-pane__top">
+          <label class="search-input">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="listSearch" placeholder="Search by name or email" autocomplete="off" aria-label="Search landlords">
+          </label>
+        </div>
+        <div class="vstatus" id="statusPick">
+          <button class="vstatus__btn" type="button" id="statusBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="statusMenu" aria-label="Show requests: Pending">
+            <span class="vstatus__name" id="statusName">Pending</span>
+            <span class="vstatus__count" id="statusCount"></span>
+            <svg class="icon vstatus__caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <ul class="vstatus__menu" id="statusMenu" role="listbox" aria-label="Show requests" tabindex="-1">
+            <li class="vstatus__opt" role="option" id="statusOpt-pending" data-status="pending" aria-selected="true"><span class="vstatus__name">Pending</span><span class="vstatus__count" data-count="pending"></span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>
+            <li class="vstatus__opt" role="option" id="statusOpt-hold" data-status="hold" aria-selected="false"><span class="vstatus__name">On hold</span><span class="vstatus__count" data-count="hold"></span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>
+            <li class="vstatus__opt" role="option" id="statusOpt-verified" data-status="verified" aria-selected="false"><span class="vstatus__name">Verified</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>
+            <li class="vstatus__opt" role="option" id="statusOpt-disabled" data-status="disabled" aria-selected="false"><span class="vstatus__name">Disabled</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>
+            <li class="vstatus__opt" role="option" id="statusOpt-rejected" data-status="rejected" aria-selected="false"><span class="vstatus__name">Rejected</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>
+          </ul>
+        </div>
+        <ul class="app-list" id="appList" aria-label="Landlords"></ul>
+      </aside>
+
+      <section class="detail-pane" id="detailPane">
+        <div class="detail-empty" id="detailEmpty">
+          <p>Select a request to review.</p>
+        </div>
+        <div id="detail" hidden></div>
+      </section>
+    </section>
+  </main>
+
+  <!-- Verifiers (admin only) -->
+  <div class="drawer" id="verifiersDrawer" aria-hidden="true">
+    <div class="drawer__overlay" data-drawer-close></div>
+    <section class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="verifiersTitle">
+      <div class="editor">
+        <div class="editor__top">
+          <div class="editor__heading">
+            <p class="editor__eyebrow">Admin</p>
+            <h1 class="editor__title" id="verifiersTitle">Verifiers</h1>
+          </div>
+          <button class="icon-btn drawer__close" type="button" data-drawer-close aria-label="Close">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <section class="section">
+          <form class="vr-add" id="verifierForm" novalidate>
+            <input class="input" type="email" id="verifierEmail" placeholder="verifier@gmail.com" autocomplete="off" aria-label="Verifier email">
+            <button class="btn btn--dark" type="submit" id="verifierAddBtn">Add</button>
+          </form>
+          <small class="field__error field__error--block" id="verifierError"></small>
+          <p class="hint">Verifiers log in with this email address and are taken directly to this page. New verifiers must first sign up with this email address.</p>
+        </section>
+        <ul class="vr-list" id="verifierList"></ul>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/fallback.js" data-ready="TAGBH_VERIFY_READY"></script>
+  <script src="js/config.js"></script>
+  <script src="js/common.js"></script>
+  <script type="module" src="js/session.js"></script>
+  <script type="module" src="js/verify.js"></script>
+</body>
+</html>

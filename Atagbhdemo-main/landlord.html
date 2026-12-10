@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Landlords · TAGBH</title>
+  <link rel="icon" href="img/favicon.ico" sizes="32x32">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/forms.css">
+  <link rel="stylesheet" href="css/landlord.css">
+</head>
+<body class="page-landlord" data-guard>
+
+  <header class="app-header">
+    <a class="brand" href="index.html">TAGBH</a>
+    <span class="app-tag">Landlord</span>
+    <div class="app-header__right">
+      <div class="app-header__right" id="userBox" hidden>
+        <span class="app-user" id="userEmail"></span>
+      </div>
+      <button class="burger" id="burger" type="button" aria-label="Open menu" aria-controls="menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Loading -->
+    <section class="view view--center" id="loadingView">
+      <div class="loading" id="loadingBox"><span class="spinner"></span></div>
+    </section>
+
+    <!-- Firebase not set up -->
+    <section class="view view--center" id="setupView" hidden>
+      <div class="card">
+        <h1>Coming soon</h1>
+        <p class="muted">Landlord accounts are not available yet. The site administrator needs to connect Firebase in <code>js/config.js</code>.</p>
+      </div>
+    </section>
+
+    <!-- Not a landlord account -->
+    <section class="view view--center" id="studentView" hidden>
+      <div class="card">
+        <h1>Landlord account required</h1>
+        <p class="muted">To list a boarding house, log out and register as a landlord with a different email address.</p>
+        <a class="btn btn--dark btn--block" href="index.html">Go to the map</a>
+        <button class="link-btn" type="button" id="studentOut">Log out</button>
+      </div>
+    </section>
+
+    <!-- Confirm email -->
+    <section class="view view--center" id="verifyView" hidden>
+      <div class="card">
+        <h1>Confirm your email address</h1>
+        <p class="muted">A confirmation link has been sent to <b id="verifyEmail"></b>. Open the link, then select Continue. If you do not see the email, check your spam folder.</p>
+        <button class="btn btn--dark btn--block" type="button" id="verifyContinue">Continue</button>
+        <button class="link-btn" type="button" id="verifyResend">Resend confirmation link</button>
+      </div>
+    </section>
+
+    <!-- Dashboard -->
+    <section class="view dash" id="dashView" hidden>
+      <div class="dash__head">
+        <div>
+          <p class="dash__hello"><span id="dashHello"></span><span class="vbadge" id="dashBadge" hidden><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>Verified</span></p>
+          <h1 class="dash__title">Your boarding houses</h1>
+        </div>
+        <button class="btn btn--dark" type="button" id="addBtn">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Add boarding house
+        </button>
+      </div>
+
+      <div class="verify-card" id="verifyCard" hidden></div>
+      <div class="stats" id="stats"></div>
+      <div class="listings" id="listings"></div>
+    </section>
+  </main>
+
+  <!-- Add / edit drawer -->
+  <div class="drawer" id="editorDrawer" aria-hidden="true">
+    <div class="drawer__overlay" data-drawer-close></div>
+    <section class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
+      <form class="editor" id="editor" novalidate>
+        <div class="editor__top">
+          <div class="editor__heading">
+            <p class="editor__eyebrow" id="editorMode">Edit boarding house</p>
+            <h1 class="editor__title" id="editorTitle"></h1>
+          </div>
+          <span class="dirty">Unsaved changes</span>
+          <button class="icon-btn drawer__close" type="button" data-drawer-close aria-label="Close">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <p class="notice" id="newNotice" hidden>New boarding houses are published once your account is verified.</p>
+
+        <section class="section">
+          <h2 class="section__title">Basic information</h2>
+          <label class="field">
+            <span class="field__label">Name</span>
+            <input class="input" id="fName" type="text" maxlength="120" required>
+            <small class="field__error" id="err-name"></small>
+          </label>
+          <div class="grid-2">
+            <label class="field">
+              <span class="field__label">Street address</span>
+              <input class="input" id="fAddress" type="text" maxlength="160" placeholder="0012 Lamdagan St." required>
+              <small class="field__error" id="err-address"></small>
+            </label>
+            <label class="field">
+              <span class="field__label">Barangay</span>
+              <select class="input" id="fBarangay"></select>
+            </label>
+          </div>
+        </section>
+
+        <section class="section" id="photoSection">
+          <h2 class="section__title">Photo</h2>
+          <div id="photoEditor"></div>
+          <p class="hint" id="photoLocked" hidden>You can add a photo once your account is verified.</p>
+        </section>
+
+        <section class="section">
+          <h2 class="section__title">Contact</h2>
+          <div class="grid-2">
+            <label class="field">
+              <span class="field__label">Contact number</span>
+              <input class="input" id="fPhone" type="tel" maxlength="20" placeholder="0917 123 4567">
+              <small class="field__error" id="err-phone"></small>
+            </label>
+            <label class="field">
+              <span class="field__label">Messenger link</span>
+              <input class="input" id="fMessenger" type="url" maxlength="200" placeholder="https://m.me/yourpage">
+              <small class="field__error" id="err-messenger"></small>
+            </label>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 class="section__title">Rent and rooms</h2>
+          <div class="grid-3">
+            <label class="field">
+              <span class="field__label">Monthly rent (₱)</span>
+              <input class="input" id="fPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="2500">
+              <small class="field__error" id="err-price"></small>
+            </label>
+            <label class="field">
+              <span class="field__label">Accepted tenants</span>
+              <select class="input" id="fGender">
+                <option value="">Not set</option>
+                <option value="Female only">Female only</option>
+                <option value="Male only">Male only</option>
+                <option value="Male and female">Male and female</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field__label">Available rooms</span>
+              <input class="input" id="fRooms" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+              <small class="field__error" id="err-rooms"></small>
+            </label>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 class="section__title">Location</h2>
+          <div class="place-search">
+            <div class="place-search__row">
+              <label class="place-search__field">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input id="fPlace" type="search" placeholder="Search for a place" autocomplete="off" enterkeyhint="search" aria-label="Search for a place">
+              </label>
+              <button class="btn btn--dark place-search__go" type="button" id="placeBtn">Search</button>
+              <button class="icon-btn place-search__me" type="button" id="placeMe" aria-label="Use my current location" title="Use my current location">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+              </button>
+            </div>
+            <ul class="place-results" id="placeResults" hidden></ul>
+          </div>
+          <div class="mini-map" id="miniMap" aria-label="Drag the pin to set the location"></div>
+          <p class="hint">Search for a street or landmark, then drag the pin to the exact location.</p>
+          <input id="fLat" type="hidden">
+          <input id="fLng" type="hidden">
+          <small class="field__error field__error--block" id="err-lat"></small>
+          <label class="check check--field"><input type="checkbox" id="fApprox"> Pin location is approximate</label>
+        </section>
+
+        <section class="section danger-zone" id="dangerZone">
+          <h2 class="section__title">Delete boarding house</h2>
+          <p class="hint">Removes it from the map, along with its photo and views. This cannot be undone.</p>
+          <button class="btn btn--danger btn--sm" id="deleteZoneBtn" type="button">Delete boarding house</button>
+        </section>
+
+        <p class="editor__updated" id="editorUpdated"></p>
+
+        <div class="editor__actions">
+          <button class="btn btn--danger" id="deleteBtn" type="button">Delete</button>
+          <span class="spacer"></span>
+          <button class="btn btn--outline" type="button" data-drawer-close>Cancel</button>
+          <button class="btn btn--dark btn--save" id="saveBtn" type="submit">Save changes</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Reviews drawer -->
+  <div class="drawer" id="reviewsDrawer" aria-hidden="true">
+    <div class="drawer__overlay" data-drawer-close></div>
+    <section class="drawer__panel drawer__panel--narrow" role="dialog" aria-modal="true" aria-labelledby="reviewsTitle">
+      <div class="rvp">
+        <div class="editor__top">
+          <div class="editor__heading">
+            <p class="editor__eyebrow">Reviews</p>
+            <h1 class="editor__title" id="reviewsTitle"></h1>
+          </div>
+          <button class="icon-btn drawer__close" type="button" data-drawer-close aria-label="Close">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div id="reviewsBody"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Account verification drawer -->
+  <div class="drawer" id="verifyDrawer" aria-hidden="true">
+    <div class="drawer__overlay" data-drawer-close></div>
+    <section class="drawer__panel drawer__panel--narrow" role="dialog" aria-modal="true" aria-labelledby="verifyTitle">
+      <form class="editor vf" id="verifyForm" novalidate>
+        <div class="editor__top">
+          <div class="editor__heading">
+            <p class="editor__eyebrow">Account verification</p>
+            <h1 class="editor__title" id="verifyTitle">Verify your account</h1>
+          </div>
+          <button class="icon-btn drawer__close" type="button" data-drawer-close aria-label="Close">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <section class="section">
+          <h2 class="section__title">Documents</h2>
+          <p class="hint">Submit at least one: a business or Mayor’s permit, a DTI or SEC registration, or a utility bill showing the boarding house’s address.</p>
+          <div class="vf-files" id="vfFiles"></div>
+          <label class="vf-add" id="vfAdd">
+            <input type="file" id="vfInput" accept="image/*,application/pdf" multiple>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+            <span>Upload a photo or PDF</span>
+          </label>
+          <small class="field__error field__error--block" id="err-files"></small>
+        </section>
+
+        <section class="section">
+          <h2 class="section__title">Business registration <span class="vf-opt">(optional)</span></h2>
+          <div class="grid-2">
+            <label class="field">
+              <span class="field__label">Registered business name</span>
+              <input class="input" id="vfBizName" type="text" maxlength="120" autocomplete="organization">
+            </label>
+            <label class="field">
+              <span class="field__label">DTI or SEC number</span>
+              <input class="input" id="vfRegNo" type="text" maxlength="40">
+            </label>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 class="section__title">Message <span class="vf-opt">(optional)</span></h2>
+          <label class="field">
+            <textarea class="input vf-message" id="vfMessage" maxlength="1000" rows="4" placeholder="Anything the verifier should know about your documents or business"></textarea>
+          </label>
+        </section>
+
+        <p class="vf-privacy">Your documents are visible only to TAGBH and are deleted after review.</p>
+
+        <div class="editor__actions">
+          <span class="spacer"></span>
+          <button class="btn btn--outline" type="button" data-drawer-close>Cancel</button>
+          <button class="btn btn--dark btn--save" id="vfSubmit" type="submit">Submit for verification</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/fallback.js" data-ready="TAGBH_LANDLORD_READY"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="js/config.js"></script>
+  <script src="js/common.js"></script>
+  <script type="module" src="js/session.js"></script>
+  <script type="module" src="js/landlord.js"></script>
+</body>
+</html>

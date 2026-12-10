@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Browse boarding houses in Tagbilaran City by rent, barangay and available rooms.">
+  <title>Browse · TAGBH</title>
+  <link rel="icon" href="img/favicon.ico" sizes="32x32">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/forms.css">
+  <link rel="stylesheet" href="css/browse.css">
+</head>
+<body class="page-blank page-browse">
+  <header class="site-header">
+    <a class="brand" href="index.html">TAGBH</a>
+    <div class="site-header__right">
+      <a class="map-link" href="index.html" aria-label="Map view">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+        <span>Map view</span>
+      </a>
+      <button class="burger" id="burger" type="button" aria-label="Open menu" aria-controls="menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main class="browse" id="main">
+    <div class="browse__head">
+      <h1>Browse boarding houses</h1>
+      <p class="browse__lead" id="lead">Boarding houses in Tagbilaran City</p>
+    </div>
+
+    <div class="loading browse__loading" id="loadingBox"><span class="spinner"></span></div>
+
+    <div id="content" hidden>
+      <div class="tools">
+        <label class="search">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="q" placeholder="Search by name or street" autocomplete="off" enterkeyhint="search" aria-label="Search boarding houses">
+        </label>
+        <div class="filters">
+          <div class="dd" id="ddBrgy" data-title="Barangay"></div>
+          <div class="dd" id="ddRent" data-title="Monthly rent"></div>
+          <div class="dd" id="ddTenants" data-title="Accepted tenants"></div>
+          <button class="toggle" id="fAvail" type="button" aria-pressed="false"><i></i>Rooms available</button>
+        </div>
+      </div>
+
+      <div class="meta">
+        <p class="meta__count" id="count" aria-live="polite"></p>
+        <div class="sort">
+          <span aria-hidden="true">Sort by</span>
+          <div class="dd dd--plain" id="ddSort" data-title="Sort by"></div>
+        </div>
+      </div>
+
+      <ul class="bh-list" id="list" aria-label="Boarding houses"></ul>
+
+      <div class="empty" id="empty" hidden>
+        <p class="empty__title">No boarding houses match your search.</p>
+        <p class="empty__text">Try another name or street, or clear the filters.</p>
+        <button class="btn btn--line" id="clearBtn" type="button">Clear filters</button>
+      </div>
+
+      <div class="more" id="more" hidden>
+        <p id="moreText"></p>
+        <button class="btn btn--line" id="moreBtn" type="button">Show more</button>
+      </div>
+
+      <p class="credit" id="credit"></p>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/fallback.js" data-ready="TAGBH_BROWSE_READY" data-wait="12000"></script>
+  <script src="js/data.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/common.js"></script>
+  <script type="module" src="js/session.js"></script>
+  <script type="module" src="js/browse.js"></script>
+</body>
+</html>
